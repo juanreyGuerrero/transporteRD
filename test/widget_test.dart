@@ -32,6 +32,19 @@ void main() {
       ),
       isFalse,
     );
+    expect(
+      isPasswordSetupLink(
+        Uri.parse('http://localhost:3000/?code=callback-code'),
+        hasPendingPasswordSetup: true,
+      ),
+      isTrue,
+    );
+    expect(
+      isPasswordSetupLink(
+        Uri.parse('http://localhost:3000/?code=callback-code'),
+      ),
+      isFalse,
+    );
   });
 
   testWidgets('shows the sign-in form without an authenticated session', (

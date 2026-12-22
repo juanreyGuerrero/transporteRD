@@ -39,8 +39,13 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
     });
 
     try {
+      final userMetadata =
+          widget.client.auth.currentUser?.userMetadata ?? const {};
       await widget.client.auth.updateUser(
-        UserAttributes(password: _passwordController.text),
+        UserAttributes(
+          password: _passwordController.text,
+          data: {...userMetadata, 'password_setup_completed': true},
+        ),
       );
       if (mounted) setState(() => _isPasswordUpdated = true);
     } on AuthException catch (error) {

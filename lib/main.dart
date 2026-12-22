@@ -12,10 +12,19 @@ import 'screens/transport_request_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final initialPasswordSetup = isPasswordSetupLink(Uri.base);
+  final initialUri = Uri.base;
   await Supabase.initialize(
     url: 'https://zchwbpewtjjdqnexghlh.supabase.co',
     publishableKey: 'sb_publishable_prSvOlLXfWLkR-etUEwz5g_VjyrRqzd',
+  );
+  final user = Supabase.instance.client.auth.currentUser;
+  final hasPendingPasswordSetup =
+      user != null &&
+      user.userMetadata?['password_setup_completed'] != true &&
+      (user.invitedAt != null || user.recoverySentAt != null);
+  final initialPasswordSetup = isPasswordSetupLink(
+    initialUri,
+    hasPendingPasswordSetup: hasPendingPasswordSetup,
   );
   runApp(TransporteApp(initialPasswordSetup: initialPasswordSetup));
 }
