@@ -475,14 +475,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       width: 180,
                       child: DropdownButtonFormField<String>(
                         initialValue: _employeeStatusFilter ?? '',
-                        decoration: const InputDecoration(
-                          labelText: 'Estado',
-                        ),
+                        decoration: const InputDecoration(labelText: 'Estado'),
                         items: const [
-                          DropdownMenuItem(
-                            value: '',
-                            child: Text('Todos'),
-                          ),
+                          DropdownMenuItem(value: '', child: Text('Todos')),
                           DropdownMenuItem(
                             value: 'active',
                             child: Text('Activos'),
@@ -538,8 +533,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             children: [
                               IconButton(
                                 tooltip: 'Editar empleado',
-                                onPressed: () =>
-                                    _showEmployeeDialog(employee),
+                                onPressed: () => _showEmployeeDialog(employee),
                                 icon: const Icon(Icons.edit_outlined),
                               ),
                               Switch(
@@ -605,23 +599,38 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           style: TextStyle(color: Color(0xFF647681)),
         ),
         const SizedBox(height: 16),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            _dashboardMetric(
-              'Traslados registrados hoy',
-              _tripsToday,
-              Icons.route_outlined,
-            ),
-            _dashboardMetric(
-              widget.isGlobalAdmin ? 'Empresas activas' : 'Empleados activos',
-              widget.isGlobalAdmin ? activeCompanies : activeEmployees,
-              widget.isGlobalAdmin
-                  ? Icons.business_outlined
-                  : Icons.people_outline,
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final metricWidth = constraints.maxWidth < 520
+                ? constraints.maxWidth
+                : (constraints.maxWidth - 12) / 2;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                SizedBox(
+                  width: metricWidth,
+                  child: _dashboardMetric(
+                    'Traslados registrados hoy',
+                    _tripsToday,
+                    Icons.route_outlined,
+                  ),
+                ),
+                SizedBox(
+                  width: metricWidth,
+                  child: _dashboardMetric(
+                    widget.isGlobalAdmin
+                        ? 'Empresas activas'
+                        : 'Empleados activos',
+                    widget.isGlobalAdmin ? activeCompanies : activeEmployees,
+                    widget.isGlobalAdmin
+                        ? Icons.business_outlined
+                        : Icons.people_outline,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 12),
         Card(
@@ -643,16 +652,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   }
 
   Widget _dashboardMetric(String label, int value, IconData icon) {
-    return SizedBox(
-      width: 220,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Icon(icon, color: const Color(0xFF17445B)),
-              const SizedBox(width: 12),
-              Column(
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(icon, color: const Color(0xFF17445B)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -663,8 +671,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   Text(label),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -857,7 +865,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               icon: const Icon(Icons.logout),
             ),
           ],
-          bottom: TabBar(tabs: tabs),
+          bottom: TabBar(isScrollable: true, tabs: tabs),
         ),
         body: TabBarView(children: tabViews),
       ),
@@ -1454,22 +1462,22 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
   void initState() {
     super.initState();
     _numberController = TextEditingController(
-          text: widget.employee?['employee_number'] as String? ?? '',
+      text: widget.employee?['employee_number'] as String? ?? '',
     );
     _nameController = TextEditingController(
-          text: widget.employee?['full_name'] as String? ?? '',
+      text: widget.employee?['full_name'] as String? ?? '',
     );
     final existingCompanyId = widget.employee?['company_id'] as String?;
     if (existingCompanyId != null &&
-            widget.companies.any((company) => company['id'] == existingCompanyId)) {
-          _companyId = existingCompanyId;
+        widget.companies.any((company) => company['id'] == existingCompanyId)) {
+      _companyId = existingCompanyId;
     } else {
-          final activeCompanies = widget.companies.where(
-            (company) => company['is_active'] == true,
-          );
-          _companyId = activeCompanies.isEmpty
-              ? null
-              : activeCompanies.first['id'] as String;
+      final activeCompanies = widget.companies.where(
+        (company) => company['is_active'] == true,
+      );
+      _companyId = activeCompanies.isEmpty
+          ? null
+          : activeCompanies.first['id'] as String;
     }
     _isActive = widget.employee?['is_active'] as bool? ?? true;
   }
@@ -1484,28 +1492,28 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || _companyId == null) return;
     setState(() {
-          _isSaving = true;
-          _error = null;
+      _isSaving = true;
+      _error = null;
     });
     try {
-          await widget.onSave(
-            _companyId!,
-            _numberController.text.trim(),
-            _nameController.text.trim(),
-            _isActive,
-          );
-          if (mounted) Navigator.pop(context);
+      await widget.onSave(
+        _companyId!,
+        _numberController.text.trim(),
+        _nameController.text.trim(),
+        _isActive,
+      );
+      if (mounted) Navigator.pop(context);
     } on PostgrestException catch (error) {
-          if (mounted) {
-            setState(() {
-              _error = error.code == '23505'
-                  ? 'Ya existe un empleado activo con ese código en esta empresa.'
-                  : error.code == '23503'
-                  ? 'No se puede cambiar la empresa de un empleado con cuenta vinculada.'
-                  : error.message;
-              _isSaving = false;
-            });
-          }
+      if (mounted) {
+        setState(() {
+          _error = error.code == '23505'
+              ? 'Ya existe un empleado activo con ese código en esta empresa.'
+              : error.code == '23503'
+              ? 'No se puede cambiar la empresa de un empleado con cuenta vinculada.'
+              : error.message;
+          _isSaving = false;
+        });
+      }
     }
   }
 
@@ -1513,97 +1521,95 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
   Widget build(BuildContext context) {
     final currentCompanyId = widget.employee?['company_id'] as String?;
     final availableCompanies = widget.companies.where(
-          (company) =>
-              company['is_active'] == true || company['id'] == currentCompanyId,
+      (company) =>
+          company['is_active'] == true || company['id'] == currentCompanyId,
     );
     return AlertDialog(
-          title: Text(
-            widget.employee == null ? 'Nuevo empleado' : 'Editar empleado',
-          ),
-          content: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: _companyId,
-                    decoration: const InputDecoration(labelText: 'Empresa'),
-                    items: availableCompanies
-                        .map(
-                          (company) => DropdownMenuItem(
-                            value: company['id'] as String,
-                            child: Text(company['name'] as String),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: widget.canChangeCompany
-                        ? (value) => setState(() => _companyId = value)
-                        : null,
-                    validator: (value) =>
-                        value == null ? 'Selecciona una empresa activa.' : null,
-                  ),
-                  if (!widget.canChangeCompany)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text(
-                        'La empresa no se puede cambiar mientras el empleado tenga una cuenta vinculada.',
+      title: Text(
+        widget.employee == null ? 'Nuevo empleado' : 'Editar empleado',
+      ),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _companyId,
+                decoration: const InputDecoration(labelText: 'Empresa'),
+                items: availableCompanies
+                    .map(
+                      (company) => DropdownMenuItem(
+                        value: company['id'] as String,
+                        child: Text(company['name'] as String),
                       ),
-                    ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _numberController,
-                    decoration: const InputDecoration(
-                      labelText: 'Número o código',
-                    ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Escribe el número o código del empleado.'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(labelText: 'Nombre completo'),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Escribe el nombre del empleado.'
-                        : null,
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Empleado activo'),
-                    value: _isActive,
-                    onChanged: (value) => setState(() => _isActive = value),
-                  ),
-                  const Text(
-                    'Al desactivar, se conserva el historial de traslados.',
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _error!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: _isSaving ? null : () => Navigator.pop(context),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              onPressed: _isSaving || widget.companies.isEmpty ? null : _save,
-              child: _isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Guardar'),
-            ),
-          ],
+                    .toList(),
+                onChanged: widget.canChangeCompany
+                    ? (value) => setState(() => _companyId = value)
+                    : null,
+                validator: (value) =>
+                    value == null ? 'Selecciona una empresa activa.' : null,
+              ),
+              if (!widget.canChangeCompany)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'La empresa no se puede cambiar mientras el empleado tenga una cuenta vinculada.',
+                  ),
+                ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _numberController,
+                decoration: const InputDecoration(labelText: 'Número o código'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Escribe el número o código del empleado.'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _nameController,
+                decoration: const InputDecoration(labelText: 'Nombre completo'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Escribe el nombre del empleado.'
+                    : null,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Empleado activo'),
+                value: _isActive,
+                onChanged: (value) => setState(() => _isActive = value),
+              ),
+              const Text(
+                'Al desactivar, se conserva el historial de traslados.',
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving || widget.companies.isEmpty ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Guardar'),
+        ),
+      ],
     );
   }
 }
