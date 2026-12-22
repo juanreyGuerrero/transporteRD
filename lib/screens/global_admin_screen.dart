@@ -1,0 +1,1033 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class GlobalAdminScreen extends StatefulWidget {
+  const GlobalAdminScreen({super.key, required this.client});
+
+  final SupabaseClient client;
+
+  @override
+  State<GlobalAdminScreen> createState() => _GlobalAdminScreenState();
+}
+
+class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
+  List<Map<String, dynamic>> _companies = [];
+  List<Map<String, dynamic>> _employees = [];
+  List<Map<String, dynamic>> _routes = [];
+  List<Map<String, dynamic>> _users = [];
+  bool _isLoading = true;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadData());
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final companies = await widget.client
+          .from('companies')
+          .select('id, name, request_cutoff_time, is_active')
+          .order('name');
+      final routes = await widget.client
+          .from('routes')
+          .select('id, name, origin, destination, is_active')
+          .order('name');
+      final employees = await widget.client
+          .from('employees')
+          .select('id, company_id, employee_number, full_name, is_active')
+          .order('full_name');
+      final usersResponse = await widget.client.functions.invoke(
+        'admin-users',
+        body: {'action': 'list'},
+      );
+      if (usersResponse.data is! Map ||
+          (usersResponse.data as Map)['users'] is! List) {
+        throw const FormatException('La respuesta de usuarios no es válida.');
+      }
+      final usersData = Map<String, dynamic>.from(usersResponse.data as Map);
+      final users = List<Map<String, dynamic>>.from(
+        (usersData['users'] as List).map(
+          (user) => Map<String, dynamic>.from(user as Map),
+        ),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _companies = List<Map<String, dynamic>>.from(companies);
+        _employees = List<Map<String, dynamic>>.from(employees);
+        _routes = List<Map<String, dynamic>>.from(routes);
+        _users = users;
+        _isLoading = false;
+      });
+    } on PostgrestException catch (error) {
+      _setLoadError(error.message);
+    } on FunctionException catch (error) {
+      _setLoadError(error.toString());
+    } on FormatException catch (error) {
+      _setLoadError(error.message);
+    }
+  }
+
+  void _setLoadError(String message) {
+    if (!mounted) return;
+    setState(() {
+      _loadError = message;
+      _isLoading = false;
+    });
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _saveCompany(
+    Map<String, dynamic>? company,
+    String name,
+    String cutoff,
+    bool isActive,
+  ) async {
+    final values = {
+      'name': name,
+      'request_cutoff_time': cutoff,
+      'is_active': isActive,
+    };
+    if (company == null) {
+      await widget.client.from('companies').insert(values);
+    } else {
+      await widget.client
+          .from('companies')
+          .update(values)
+          .eq('id', company['id'] as String);
+    }
+    await _loadData();
+  }
+
+  Future<void> _saveRoute(
+    Map<String, dynamic>? route,
+    String name,
+    String origin,
+    String destination,
+    bool isActive,
+  ) async {
+    final values = {
+      'name': name,
+      'origin': origin,
+      'destination': destination,
+      'is_active': isActive,
+    };
+    if (route == null) {
+      await widget.client.from('routes').insert(values);
+    } else {
+      await widget.client
+          .from('routes')
+          .update(values)
+          .eq('id', route['id'] as String);
+    }
+    await _loadData();
+  }
+
+  Future<void> _saveUser(
+    Map<String, dynamic>? user,
+    String email,
+    String fullName,
+    String companyId,
+    String role,
+    String? employeeId,
+    bool isActive,
+  ) async {
+    final userId = user?['id'] as String?;
+    await widget.client.functions.invoke(
+      'admin-users',
+      body: userId == null
+          ? {
+              'action': 'invite',
+              'email': email,
+              'full_name': fullName,
+              'company_id': companyId,
+              'role': role,
+              'employee_id': employeeId,
+            }
+          : {
+              'action': 'save-profile',
+              'user_id': userId,
+              'full_name': fullName,
+              'company_id': companyId,
+              'role': role,
+              'employee_id': employeeId,
+              'is_active': isActive,
+            },
+    );
+    await _loadData();
+  }
+
+  Future<void> _setCompanyActive(
+    Map<String, dynamic> company,
+    bool isActive,
+  ) async {
+    try {
+      await widget.client
+          .from('companies')
+          .update({'is_active': isActive})
+          .eq('id', company['id'] as String);
+      await _loadData();
+    } on PostgrestException catch (error) {
+      _showError('No se pudo actualizar la empresa: ${error.message}');
+    }
+  }
+
+  Future<void> _setRouteActive(
+    Map<String, dynamic> route,
+    bool isActive,
+  ) async {
+    try {
+      await widget.client
+          .from('routes')
+          .update({'is_active': isActive})
+          .eq('id', route['id'] as String);
+      await _loadData();
+    } on PostgrestException catch (error) {
+      _showError('No se pudo actualizar la ruta: ${error.message}');
+    }
+  }
+
+  Future<void> _showCompanyDialog([Map<String, dynamic>? company]) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _CompanyDialog(
+        company: company,
+        onSave: (name, cutoff, isActive) =>
+            _saveCompany(company, name, cutoff, isActive),
+      ),
+    );
+  }
+
+  Future<void> _showRouteDialog([Map<String, dynamic>? route]) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _RouteDialog(
+        route: route,
+        onSave: (name, origin, destination, isActive) =>
+            _saveRoute(route, name, origin, destination, isActive),
+      ),
+    );
+  }
+
+  Future<void> _showUserDialog([Map<String, dynamic>? user]) async {
+    final activeCompanies = _companies
+        .where((company) => company['is_active'] == true)
+        .toList();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _UserDialog(
+        user: user,
+        companies: activeCompanies,
+        employees: _employees,
+        onSave: (email, fullName, companyId, role, employeeId, isActive) =>
+            _saveUser(
+              user,
+              email,
+              fullName,
+              companyId,
+              role,
+              employeeId,
+              isActive,
+            ),
+      ),
+    );
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await widget.client.auth.signOut();
+    } on AuthException catch (error) {
+      _showError('No se pudo cerrar sesión: ${error.message}');
+    }
+  }
+
+  Widget _companiesTab() {
+    return Scaffold(
+      body: _companies.isEmpty
+          ? const Center(child: Text('Todavía no hay empresas.'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _companies.length,
+              itemBuilder: (context, index) {
+                final company = _companies[index];
+                final active = company['is_active'] == true;
+                return Card(
+                  child: ListTile(
+                    title: Text(company['name'] as String),
+                    subtitle: Text(
+                      'Cierre de solicitudes: '
+                      '${(company['request_cutoff_time'] as String).substring(0, 5)}'
+                      '${active ? '' : ' · Inactiva'}',
+                    ),
+                    leading: const Icon(Icons.business_outlined),
+                    trailing: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: 'Editar empresa',
+                          onPressed: () => _showCompanyDialog(company),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        Switch(
+                          value: active,
+                          onChanged: (value) =>
+                              _setCompanyActive(company, value),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showCompanyDialog(),
+        icon: const Icon(Icons.add_business_outlined),
+        label: const Text('Nueva empresa'),
+      ),
+    );
+  }
+
+  Widget _usersTab() {
+    final currentUserId = widget.client.auth.currentUser?.id;
+    return Scaffold(
+      body: _users.isEmpty
+          ? const Center(child: Text('Todavía no hay usuarios.'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _users.length,
+              itemBuilder: (context, index) {
+                final user = _users[index];
+                final profile = user['profile'] == null
+                    ? null
+                    : Map<String, dynamic>.from(user['profile'] as Map);
+                final role = profile?['role'] as String?;
+                final globalAdmin = role == 'global_admin';
+                final isCurrentUser = user['id'] == currentUserId;
+                final canEdit = !globalAdmin && !isCurrentUser;
+                final company = _companies.where(
+                  (item) => item['id'] == profile?['company_id'],
+                );
+                final companyName = company.isEmpty
+                    ? 'Sin empresa'
+                    : company.first['name'] as String;
+                final email = user['email'] as String? ?? 'Sin correo';
+                final fullName = profile?['full_name'] as String?;
+                final active = profile?['is_active'] == true;
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      child: Icon(
+                        globalAdmin
+                            ? Icons.admin_panel_settings_outlined
+                            : Icons.person_outline,
+                      ),
+                    ),
+                    title: Text(
+                      fullName?.isNotEmpty == true ? fullName! : email,
+                    ),
+                    subtitle: Text(
+                      '$email\n${role ?? 'Sin perfil'} · $companyName'
+                      '${profile == null
+                          ? ''
+                          : active
+                          ? ''
+                          : ' · Inactivo'}',
+                    ),
+                    isThreeLine: true,
+                    trailing: IconButton(
+                      tooltip: globalAdmin
+                          ? 'Perfil de administrador global protegido'
+                          : 'Editar perfil',
+                      onPressed: canEdit ? () => _showUserDialog(user) : null,
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ),
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _companies.any((company) => company['is_active'] == true)
+            ? () => _showUserDialog()
+            : null,
+        icon: const Icon(Icons.person_add_alt_1),
+        label: const Text('Invitar usuario'),
+      ),
+    );
+  }
+
+  Widget _routesTab() {
+    return Scaffold(
+      body: _routes.isEmpty
+          ? const Center(child: Text('Todavía no hay rutas.'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _routes.length,
+              itemBuilder: (context, index) {
+                final route = _routes[index];
+                final active = route['is_active'] == true;
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.alt_route_rounded),
+                    title: Text(route['name'] as String),
+                    subtitle: Text(
+                      '${route['origin']} → ${route['destination']}'
+                      '${active ? '' : ' · Inactiva'}',
+                    ),
+                    trailing: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: 'Editar ruta',
+                          onPressed: () => _showRouteDialog(route),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        Switch(
+                          value: active,
+                          onChanged: (value) => _setRouteActive(route, value),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showRouteDialog(),
+        icon: const Icon(Icons.add_road),
+        label: const Text('Nueva ruta'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_loadError != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Administración global')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 40),
+                const SizedBox(height: 12),
+                Text(_loadError!, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => unawaited(_loadData()),
+                  child: const Text('Reintentar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Administración global'),
+          actions: [
+            IconButton(
+              tooltip: 'Actualizar',
+              onPressed: () => unawaited(_loadData()),
+              icon: const Icon(Icons.refresh),
+            ),
+            IconButton(
+              tooltip: 'Cerrar sesión',
+              onPressed: _signOut,
+              icon: const Icon(Icons.logout),
+            ),
+          ],
+          bottom: const TabBar(
+            tabs: [
+              Tab(icon: Icon(Icons.business_outlined), text: 'Empresas'),
+              Tab(icon: Icon(Icons.people_outline), text: 'Usuarios'),
+              Tab(icon: Icon(Icons.alt_route_rounded), text: 'Rutas'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [_companiesTab(), _usersTab(), _routesTab()],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompanyDialog extends StatefulWidget {
+  const _CompanyDialog({required this.company, required this.onSave});
+
+  final Map<String, dynamic>? company;
+  final Future<void> Function(String name, String cutoff, bool isActive) onSave;
+
+  @override
+  State<_CompanyDialog> createState() => _CompanyDialogState();
+}
+
+class _CompanyDialogState extends State<_CompanyDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _cutoffController;
+  late bool _isActive;
+  bool _isSaving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(
+      text: widget.company?['name'] as String? ?? '',
+    );
+    final cutoff = widget.company?['request_cutoff_time'] as String?;
+    _cutoffController = TextEditingController(
+      text: cutoff == null ? '18:00' : cutoff.substring(0, 5),
+    );
+    _isActive = widget.company?['is_active'] as bool? ?? true;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _cutoffController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave(
+        _nameController.text.trim(),
+        _cutoffController.text.trim(),
+        _isActive,
+      );
+      if (mounted) Navigator.pop(context);
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _isSaving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.company == null ? 'Nueva empresa' : 'Editar empresa'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _nameController,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Nombre'),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Campo requerido'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _cutoffController,
+              keyboardType: TextInputType.datetime,
+              decoration: const InputDecoration(
+                labelText: 'Hora límite',
+                hintText: '18:00',
+              ),
+              validator: (value) =>
+                  value != null &&
+                      RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(value)
+                  ? null
+                  : 'Usa el formato HH:MM',
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Empresa activa'),
+              value: _isActive,
+              onChanged: (value) => setState(() => _isActive = value),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Guardar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _RouteDialog extends StatefulWidget {
+  const _RouteDialog({required this.route, required this.onSave});
+
+  final Map<String, dynamic>? route;
+  final Future<void> Function(
+    String name,
+    String origin,
+    String destination,
+    bool isActive,
+  )
+  onSave;
+
+  @override
+  State<_RouteDialog> createState() => _RouteDialogState();
+}
+
+class _RouteDialogState extends State<_RouteDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _originController;
+  late final TextEditingController _destinationController;
+  late bool _isActive;
+  bool _isSaving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(
+      text: widget.route?['name'] as String? ?? '',
+    );
+    _originController = TextEditingController(
+      text: widget.route?['origin'] as String? ?? '',
+    );
+    _destinationController = TextEditingController(
+      text: widget.route?['destination'] as String? ?? '',
+    );
+    _isActive = widget.route?['is_active'] as bool? ?? true;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _originController.dispose();
+    _destinationController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave(
+        _nameController.text.trim(),
+        _originController.text.trim(),
+        _destinationController.text.trim(),
+        _isActive,
+      );
+      if (mounted) Navigator.pop(context);
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _isSaving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.route == null ? 'Nueva ruta' : 'Editar ruta'),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _requiredField(_nameController, 'Nombre'),
+              const SizedBox(height: 12),
+              _requiredField(_originController, 'Origen'),
+              const SizedBox(height: 12),
+              _requiredField(_destinationController, 'Destino'),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ruta activa'),
+                value: _isActive,
+                onChanged: (value) => setState(() => _isActive = value),
+              ),
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Guardar'),
+        ),
+      ],
+    );
+  }
+
+  Widget _requiredField(TextEditingController controller, String label) {
+    return TextFormField(
+      controller: controller,
+      decoration: InputDecoration(labelText: label),
+      validator: (value) =>
+          value == null || value.trim().isEmpty ? 'Campo requerido' : null,
+    );
+  }
+}
+
+class _UserDialog extends StatefulWidget {
+  const _UserDialog({
+    required this.user,
+    required this.companies,
+    required this.employees,
+    required this.onSave,
+  });
+
+  final Map<String, dynamic>? user;
+  final List<Map<String, dynamic>> companies;
+  final List<Map<String, dynamic>> employees;
+  final Future<void> Function(
+    String email,
+    String fullName,
+    String companyId,
+    String role,
+    String? employeeId,
+    bool isActive,
+  )
+  onSave;
+
+  @override
+  State<_UserDialog> createState() => _UserDialogState();
+}
+
+class _UserDialogState extends State<_UserDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _emailController;
+  late final TextEditingController _nameController;
+  String? _companyId;
+  String? _employeeId;
+  String _role = 'operator';
+  bool _isActive = true;
+  bool _isSaving = false;
+  String? _error;
+
+  Map<String, dynamic>? get _profile {
+    final value = widget.user?['profile'];
+    return value == null ? null : Map<String, dynamic>.from(value as Map);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController = TextEditingController(
+      text: widget.user?['email'] as String? ?? '',
+    );
+    _nameController = TextEditingController(
+      text: _profile?['full_name'] as String? ?? '',
+    );
+    final profileCompanyId = _profile?['company_id'] as String?;
+    if (profileCompanyId != null) {
+      _companyId =
+          widget.companies.any((company) => company['id'] == profileCompanyId)
+          ? profileCompanyId
+          : null;
+    } else {
+      _companyId = widget.companies.isEmpty
+          ? null
+          : widget.companies.first['id'] as String;
+    }
+    final role = _profile?['role'] as String?;
+    if (role == 'operator' || role == 'admin' || role == 'employee') {
+      _role = role!;
+    }
+    _employeeId = _profile?['employee_id'] as String?;
+    _isActive = _profile?['is_active'] as bool? ?? true;
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate() ||
+        _companyId == null ||
+        widget.companies.isEmpty ||
+        (_role == 'employee' && _employeeId == null)) {
+      return;
+    }
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave(
+        _emailController.text.trim(),
+        _nameController.text.trim(),
+        _companyId!,
+        _role,
+        _role == 'employee' ? _employeeId : null,
+        _isActive,
+      );
+      if (mounted) Navigator.pop(context);
+    } on FunctionException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _isSaving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isInvite = widget.user == null;
+    final currentCompanyId = _profile?['company_id'] as String?;
+    final currentCompanyUnavailable =
+        currentCompanyId != null &&
+        !widget.companies.any((company) => company['id'] == currentCompanyId);
+    final availableEmployees = widget.employees
+        .where(
+          (employee) =>
+              employee['company_id'] == _companyId &&
+              employee['is_active'] == true,
+        )
+        .toList();
+    return AlertDialog(
+      title: Text(isInvite ? 'Invitar usuario' : 'Perfil de usuario'),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isInvite)
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Correo'),
+                  validator: (value) =>
+                      value != null &&
+                          RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                              .hasMatch(value.trim())
+                      ? null
+                      : 'Escribe un correo válido',
+                )
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(_emailController.text),
+                ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _nameController,
+                decoration: const InputDecoration(labelText: 'Nombre completo'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Campo requerido'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _companyId,
+                decoration: const InputDecoration(labelText: 'Empresa'),
+                items: widget.companies
+                    .map(
+                      (company) => DropdownMenuItem(
+                        value: company['id'] as String,
+                        child: Text(company['name'] as String),
+                      ),
+                    )
+                    .toList(),
+                onChanged: widget.companies.isEmpty
+                    ? null
+                    : (value) => setState(() {
+                        _companyId = value;
+                        if (!_isEmployeeAvailable(value, _employeeId)) {
+                          _employeeId = null;
+                        }
+                      }),
+                validator: (value) =>
+                    value == null ? 'Selecciona una empresa activa' : null,
+              ),
+              if (currentCompanyUnavailable)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'La empresa actual no está activa. Selecciona una empresa activa.',
+                  ),
+                ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _role,
+                decoration: const InputDecoration(labelText: 'Rol'),
+                items: const [
+                  DropdownMenuItem(value: 'operator', child: Text('Operador')),
+                  DropdownMenuItem(
+                    value: 'admin',
+                    child: Text('Administrador'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'employee',
+                    child: Text('Empleado'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      _role = value;
+                      if (value != 'employee') _employeeId = null;
+                    });
+                  }
+                },
+              ),
+              if (_role == 'employee') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: availableEmployees.any(
+                    (employee) => employee['id'] == _employeeId,
+                  )
+                      ? _employeeId
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Empleado',
+                  ),
+                  items: availableEmployees
+                      .map(
+                        (employee) => DropdownMenuItem(
+                          value: employee['id'] as String,
+                          child: Text(
+                            '${employee['full_name']} · '
+                            '${employee['employee_number']}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: availableEmployees.isEmpty
+                      ? null
+                      : (value) => setState(() => _employeeId = value),
+                  validator: (value) =>
+                      value == null ? 'Selecciona un empleado activo' : null,
+                ),
+                if (availableEmployees.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('No hay empleados activos en esta empresa.'),
+                  ),
+              ],
+              if (!isInvite)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Perfil activo'),
+                  value: _isActive,
+                  onChanged: (value) => setState(() => _isActive = value),
+                ),
+              if (widget.companies.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Crea una empresa activa antes de invitar usuarios.',
+                  ),
+                ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving || widget.companies.isEmpty ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(isInvite ? 'Enviar invitación' : 'Guardar'),
+        ),
+      ],
+    );
+  }
+
+  bool _isEmployeeAvailable(String? companyId, String? employeeId) {
+    if (companyId == null || employeeId == null) return false;
+    return widget.employees.any(
+      (employee) =>
+          employee['id'] == employeeId &&
+          employee['company_id'] == companyId &&
+          employee['is_active'] == true,
+    );
+  }
+}
