@@ -12,23 +12,23 @@ import 'screens/transport_request_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final initialPasswordRecovery = isPasswordRecoveryLink(Uri.base);
+  final initialPasswordSetup = isPasswordSetupLink(Uri.base);
   await Supabase.initialize(
     url: 'https://zchwbpewtjjdqnexghlh.supabase.co',
     publishableKey: 'sb_publishable_prSvOlLXfWLkR-etUEwz5g_VjyrRqzd',
   );
-  runApp(TransporteApp(initialPasswordRecovery: initialPasswordRecovery));
+  runApp(TransporteApp(initialPasswordSetup: initialPasswordSetup));
 }
 
 class TransporteApp extends StatelessWidget {
   const TransporteApp({
     super.key,
     this.client,
-    this.initialPasswordRecovery = false,
+    this.initialPasswordSetup = false,
   });
 
   final SupabaseClient? client;
-  final bool initialPasswordRecovery;
+  final bool initialPasswordSetup;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +82,7 @@ class TransporteApp extends StatelessWidget {
       ),
       home: _AuthGate(
         client: client ?? Supabase.instance.client,
-        initialPasswordRecovery: initialPasswordRecovery,
+        initialPasswordSetup: initialPasswordSetup,
       ),
     );
   }
@@ -91,27 +91,27 @@ class TransporteApp extends StatelessWidget {
 class _AuthGate extends StatefulWidget {
   const _AuthGate({
     required this.client,
-    required this.initialPasswordRecovery,
+    required this.initialPasswordSetup,
   });
 
   final SupabaseClient client;
-  final bool initialPasswordRecovery;
+  final bool initialPasswordSetup;
 
   @override
   State<_AuthGate> createState() => _AuthGateState();
 }
 
 class _AuthGateState extends State<_AuthGate> {
-  late bool _isPasswordRecovery;
+  late bool _isPasswordSetup;
   late final StreamSubscription<AuthState> _authSubscription;
 
   @override
   void initState() {
     super.initState();
-    _isPasswordRecovery = widget.initialPasswordRecovery;
+    _isPasswordSetup = widget.initialPasswordSetup;
     _authSubscription = widget.client.auth.onAuthStateChange.listen((state) {
       if (state.event == AuthChangeEvent.passwordRecovery && mounted) {
-        setState(() => _isPasswordRecovery = true);
+        setState(() => _isPasswordSetup = true);
       }
     });
   }
@@ -127,11 +127,11 @@ class _AuthGateState extends State<_AuthGate> {
     return StreamBuilder<AuthState>(
       stream: widget.client.auth.onAuthStateChange,
       builder: (context, snapshot) {
-        if (_isPasswordRecovery) {
+        if (_isPasswordSetup) {
           return PasswordRecoveryScreen(
             client: widget.client,
             onPasswordUpdated: () {
-              if (mounted) setState(() => _isPasswordRecovery = false);
+              if (mounted) setState(() => _isPasswordSetup = false);
             },
           );
         }

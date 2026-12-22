@@ -7,14 +7,27 @@ import 'package:transporte/main.dart';
 import 'package:transporte/screens/password_recovery_screen.dart';
 
 void main() {
-  test('recognizes recovery URLs with the token in the URL fragment', () {
-    final uri = Uri.parse(
-      'http://localhost:3000/#access_token=token&type=recovery',
-    );
-
-    expect(isPasswordRecoveryLink(uri), isTrue);
+  test('recognizes invite and recovery links as password setup flows', () {
     expect(
-      isPasswordRecoveryLink(
+      isPasswordSetupLink(
+        Uri.parse('http://localhost:3000/#access_token=token&type=recovery'),
+      ),
+      isTrue,
+    );
+    expect(
+      isPasswordSetupLink(
+        Uri.parse('http://localhost:3000/#access_token=token&type=invite'),
+      ),
+      isTrue,
+    );
+    expect(
+      isPasswordSetupLink(
+        Uri.parse('http://localhost:3000/?token_hash=token&type=invite'),
+      ),
+      isTrue,
+    );
+    expect(
+      isPasswordSetupLink(
         Uri.parse('http://localhost:3000/#access_token=token&type=magiclink'),
       ),
       isFalse,
@@ -72,7 +85,7 @@ void main() {
     expect(find.text('Guardar contraseña'), findsOneWidget);
   });
 
-  testWidgets('opens recovery form from an initial recovery redirect', (
+  testWidgets('opens password setup from an initial invitation redirect', (
     WidgetTester tester,
   ) async {
     final client = SupabaseClient(
@@ -81,7 +94,7 @@ void main() {
       authOptions: const AuthClientOptions(autoRefreshToken: false),
     );
     await tester.pumpWidget(
-      TransporteApp(client: client, initialPasswordRecovery: true),
+      TransporteApp(client: client, initialPasswordSetup: true),
     );
 
     expect(find.text('Crea una contraseña nueva'), findsOneWidget);

@@ -5,6 +5,7 @@ Aplicacion Flutter para solicitar traslados empresariales con Supabase.
 ## Flujo disponible
 
 - Supabase Auth gestiona el inicio de sesion con correo y contrasena.
+- Los enlaces de invitacion y recuperacion abren el formulario para crear una contrasena antes de entrar a la app.
 - Los perfiles de empresa usan los roles `employee`, `operator` y `admin`.
 - `global_admin` es un rol separado, sin empresa, para crear empresas.
 - Los empleados activos registran traslados para si mismos y RLS limita su lectura a su propio historial.

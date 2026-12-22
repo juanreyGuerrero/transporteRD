@@ -1,5 +1,10 @@
-bool isPasswordRecoveryLink(Uri uri) {
-  if (uri.queryParameters['type'] == 'recovery') return true;
+bool isPasswordSetupLink(Uri uri) {
+  if (_isPasswordSetupType(uri.queryParameters['type'])) return true;
   if (uri.fragment.isEmpty) return false;
-  return Uri.splitQueryString(uri.fragment)['type'] == 'recovery';
+  return _isPasswordSetupType(
+    Uri.splitQueryString(uri.fragment)['type'],
+  );
 }
+
+bool _isPasswordSetupType(String? type) =>
+    type == 'recovery' || type == 'invite';
