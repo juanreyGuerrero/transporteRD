@@ -10,6 +10,8 @@ Aplicacion Flutter para solicitar traslados empresariales con Supabase.
 - `global_admin` es un rol separado, sin empresa, para crear empresas.
 - El panel global muestra los traslados registrados hoy, las empresas activas y el último traslado; el acceso global a traslados está limitado por RLS a `global_admin`.
 - Los empleados activos registran traslados para si mismos y RLS limita su lectura a su propio historial.
+- Global admins y administradores de empresa pueden mantener el directorio de empleados dentro de su alcance; los códigos activos son únicos por empresa y desactivar no borra traslados.
+- El backend rechaza traslados si el empleado no está activo o no pertenece a la empresa seleccionada.
 - Operadores y administradores pueden consultar el historial de su empresa, filtrar traslados y exportar el resultado a CSV.
 - Operadores y administradores pueden anular traslados de su empresa con un motivo obligatorio; `void_trip` guarda la auditoria.
 - El catalogo de rutas es compartido entre empresas; los administradores de empresa y `global_admin` pueden mantenerlo.

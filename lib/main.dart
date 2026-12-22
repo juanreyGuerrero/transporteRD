@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/password_recovery_link.dart';
-import 'screens/global_admin_screen.dart';
+import 'screens/admin_panel_screen.dart';
 import 'screens/password_recovery_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/trip_history_screen.dart';
@@ -197,9 +197,15 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
           );
         }
         if (snapshot.data == 'global_admin') {
-          return GlobalAdminScreen(client: widget.client);
+          return AdminPanelScreen(client: widget.client);
         }
-        if (snapshot.data == 'operator' || snapshot.data == 'admin') {
+        if (snapshot.data == 'admin') {
+          return AdminPanelScreen(
+            client: widget.client,
+            isGlobalAdmin: false,
+          );
+        }
+        if (snapshot.data == 'operator') {
           return TripHistoryScreen(client: widget.client);
         }
         if (snapshot.data == 'employee') {
