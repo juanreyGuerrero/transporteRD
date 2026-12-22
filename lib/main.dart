@@ -1,24 +1,34 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auth/password_recovery_link.dart';
 import 'screens/global_admin_screen.dart';
 import 'screens/password_recovery_screen.dart';
 import 'screens/sign_in_screen.dart';
+import 'screens/trip_history_screen.dart';
 import 'screens/transport_request_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final initialPasswordRecovery = isPasswordRecoveryLink(Uri.base);
   await Supabase.initialize(
     url: 'https://zchwbpewtjjdqnexghlh.supabase.co',
     publishableKey: 'sb_publishable_prSvOlLXfWLkR-etUEwz5g_VjyrRqzd',
   );
-  runApp(const TransporteApp());
+  runApp(TransporteApp(initialPasswordRecovery: initialPasswordRecovery));
 }
 
 class TransporteApp extends StatelessWidget {
-  const TransporteApp({super.key, this.client});
+  const TransporteApp({
+    super.key,
+    this.client,
+    this.initialPasswordRecovery = false,
+  });
 
   final SupabaseClient? client;
+  final bool initialPasswordRecovery;
 
   @override
   Widget build(BuildContext context) {
@@ -70,30 +80,67 @@ class TransporteApp extends StatelessWidget {
           ),
         ),
       ),
-      home: _AuthGate(client: client ?? Supabase.instance.client),
+      home: _AuthGate(
+        client: client ?? Supabase.instance.client,
+        initialPasswordRecovery: initialPasswordRecovery,
+      ),
     );
   }
 }
 
-class _AuthGate extends StatelessWidget {
-  const _AuthGate({required this.client});
+class _AuthGate extends StatefulWidget {
+  const _AuthGate({
+    required this.client,
+    required this.initialPasswordRecovery,
+  });
 
   final SupabaseClient client;
+  final bool initialPasswordRecovery;
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  late bool _isPasswordRecovery;
+  late final StreamSubscription<AuthState> _authSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _isPasswordRecovery = widget.initialPasswordRecovery;
+    _authSubscription = widget.client.auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.passwordRecovery && mounted) {
+        setState(() => _isPasswordRecovery = true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_authSubscription.cancel());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<AuthState>(
-      stream: client.auth.onAuthStateChange,
+      stream: widget.client.auth.onAuthStateChange,
       builder: (context, snapshot) {
-        if (snapshot.data?.event == AuthChangeEvent.passwordRecovery) {
-          return PasswordRecoveryScreen(client: client);
+        if (_isPasswordRecovery) {
+          return PasswordRecoveryScreen(
+            client: widget.client,
+            onPasswordUpdated: () {
+              if (mounted) setState(() => _isPasswordRecovery = false);
+            },
+          );
         }
-        if (client.auth.currentSession == null) {
-          return SignInScreen(client: client);
+        if (widget.client.auth.currentSession == null) {
+          return SignInScreen(client: widget.client);
         }
         return _AuthenticatedHome(
-          key: ValueKey(client.auth.currentUser?.id),
-          client: client,
+          key: ValueKey(widget.client.auth.currentUser?.id),
+          client: widget.client,
         );
       },
     );
@@ -143,7 +190,33 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
         if (snapshot.data == 'global_admin') {
           return GlobalAdminScreen(client: widget.client);
         }
-        return TransportRequestScreen(client: widget.client);
+        if (snapshot.data == 'operator' || snapshot.data == 'admin') {
+          return TripHistoryScreen(client: widget.client);
+        }
+        if (snapshot.data == 'employee') {
+          return TransportRequestScreen(client: widget.client);
+        }
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Acceso no disponible'),
+            actions: [
+              IconButton(
+                tooltip: 'Cerrar sesión',
+                onPressed: () => widget.client.auth.signOut(),
+                icon: const Icon(Icons.logout),
+              ),
+            ],
+          ),
+          body: const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Tu cuenta no tiene un perfil activo. Contacta al administrador.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        );
       },
     );
   }

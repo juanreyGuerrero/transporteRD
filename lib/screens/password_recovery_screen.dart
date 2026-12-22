@@ -2,9 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PasswordRecoveryScreen extends StatefulWidget {
-  const PasswordRecoveryScreen({super.key, required this.client});
+  const PasswordRecoveryScreen({
+    super.key,
+    required this.client,
+    required this.onPasswordUpdated,
+  });
 
   final SupabaseClient client;
+  final VoidCallback onPasswordUpdated;
 
   @override
   State<PasswordRecoveryScreen> createState() => _PasswordRecoveryScreenState();
@@ -15,6 +20,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
   final _passwordController = TextEditingController();
   final _confirmationController = TextEditingController();
   bool _isSubmitting = false;
+  bool _isPasswordUpdated = false;
   String? _errorMessage;
 
   @override
@@ -36,6 +42,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
       await widget.client.auth.updateUser(
         UserAttributes(password: _passwordController.text),
       );
+      if (mounted) setState(() => _isPasswordUpdated = true);
     } on AuthException catch (error) {
       if (mounted) setState(() => _errorMessage = error.message);
     } finally {
@@ -46,6 +53,41 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+
+    if (_isPasswordUpdated) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Contraseña actualizada')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: Color(0xFF216B45),
+                    size: 56,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Tu contraseña se actualizó correctamente.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 20),
+                  ElevatedButton(
+                    onPressed: widget.onPasswordUpdated,
+                    child: const Text('Continuar a la aplicación'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Nueva contraseña')),

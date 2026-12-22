@@ -8,7 +8,8 @@ Aplicacion Flutter para solicitar traslados empresariales con Supabase.
 - Los perfiles de empresa usan los roles `employee`, `operator` y `admin`.
 - `global_admin` es un rol separado, sin empresa, para crear empresas.
 - Los empleados activos registran traslados para si mismos y RLS limita su lectura a su propio historial.
-- Operadores y administradores pueden consultar los traslados de su empresa; `void_trip` permite anularlos con un motivo.
+- Operadores y administradores pueden consultar el historial de su empresa, filtrar traslados y exportar el resultado a CSV.
+- Operadores y administradores pueden anular traslados de su empresa con un motivo obligatorio; `void_trip` guarda la auditoria.
 - El catalogo de rutas es compartido entre empresas; los administradores de empresa y `global_admin` pueden mantenerlo.
 - RLS y triggers validan empresa, empleado, ruta y permisos. `void_trip` realiza anulaciones auditadas.
 
@@ -34,7 +35,7 @@ El primer administrador global debe existir en Supabase Auth y recibir un perfil
 
 El panel global permite crear/activar empresas, invitar usuarios y administrar perfiles no globales. Las rutas no se asignan por empresa: el catalogo es compartido. Los administradores de empresa tambien pueden gestionar perfiles y rutas mediante la funcion/API autorizada.
 
-La migracion `20261221220000_add_employee_role.sql` agrega el rol de empleado. La migracion `20261221220100_employee_self_service_trips.sql` renombra `transport_requests` a `trips` y cambia sus permisos. El formulario Flutter de empleado ya usa `trips`; las pantallas de historial, anulacion, filtros y exportacion CSV todavia deben integrarse en Flutter. No apliques las migraciones a un proyecto remoto hasta revisar esas pantallas y validar el cambio con los datos del proyecto.
+Las migraciones `20261222025304_add_employee_role.sql`, `20261222025336_employee_self_service_trips.sql` y `20261222025526_restrict_helper_function_execution.sql` agregan el rol empleado, convierten `transport_requests` en `trips`, configuran RLS y limitan la ejecucion de funciones auxiliares. El formulario de empleados y el panel de historial de operadores/administradores usan `trips`. El esquema ya fue aplicado al proyecto Supabase y `admin-users` ya fue desplegada.
 
 La URL de Supabase y la publishable key se configuran en `lib/main.dart`. No incluir una `service_role` key en la aplicacion.
 
