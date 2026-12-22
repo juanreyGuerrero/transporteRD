@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../utils/dashboard_date_range.dart';
+
 class GlobalAdminScreen extends StatefulWidget {
   const GlobalAdminScreen({super.key, required this.client});
 
@@ -17,6 +19,8 @@ class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _routes = [];
   List<Map<String, dynamic>> _users = [];
+  int _tripsToday = 0;
+  Map<String, dynamic>? _latestTrip;
   bool _isLoading = true;
   String? _loadError;
 
@@ -45,6 +49,19 @@ class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
           .from('employees')
           .select('id, company_id, employee_number, full_name, is_active')
           .order('full_name');
+      final dayRange = dashboardDayRange(DateTime.now());
+      final tripsToday = await widget.client
+          .from('trips')
+          .select('id')
+          .gte('occurred_at', dayRange.start.toUtc().toIso8601String())
+          .lt('occurred_at', dayRange.endExclusive.toUtc().toIso8601String())
+          .limit(1)
+          .count(CountOption.exact);
+      final latestTrips = await widget.client
+          .from('trips')
+          .select('employee_id, route_id, occurred_at, trip_type')
+          .order('occurred_at', ascending: false)
+          .limit(1);
       final usersResponse = await widget.client.functions.invoke(
         'admin-users',
         body: {'action': 'list'},
@@ -66,6 +83,10 @@ class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
         _employees = List<Map<String, dynamic>>.from(employees);
         _routes = List<Map<String, dynamic>>.from(routes);
         _users = users;
+        _tripsToday = tripsToday.count;
+        _latestTrip = latestTrips.isEmpty
+            ? null
+            : Map<String, dynamic>.from(latestTrips.first);
         _isLoading = false;
       });
     } on PostgrestException catch (error) {
@@ -301,6 +322,115 @@ class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
     );
   }
 
+  Widget _dashboardTab() {
+    final activeCompanies = _companies
+        .where((company) => company['is_active'] == true)
+        .length;
+    final employee = _employees.where(
+      (item) => item['id'] == _latestTrip?['employee_id'],
+    );
+    final route = _routes.where(
+      (item) => item['id'] == _latestTrip?['route_id'],
+    );
+    final localTime = _latestTrip == null
+        ? null
+        : DateTime.parse(_latestTrip!['occurred_at'] as String).toLocal();
+    final employeeName = employee.isEmpty
+        ? 'Empleado no disponible'
+        : employee.first['full_name'] as String;
+    final routeName = route.isEmpty
+        ? 'Ruta no disponible'
+        : route.first['name'] as String;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          'Resumen de la operación',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: const Color(0xFF163447),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Traslados de hoy según la hora local de este dispositivo.',
+          style: TextStyle(color: Color(0xFF647681)),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _dashboardMetric(
+              'Traslados registrados hoy',
+              _tripsToday,
+              Icons.route_outlined,
+            ),
+            _dashboardMetric(
+              'Empresas activas',
+              activeCompanies,
+              Icons.business_outlined,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.schedule_outlined),
+            title: const Text('Último turno registrado'),
+            subtitle: Text(
+              _latestTrip == null
+                  ? 'Todavía no hay traslados registrados.'
+                  : '$employeeName · $routeName\n'
+                        '${_latestTrip!['trip_type']} · '
+                        '${_formatDashboardDateTime(localTime!)}',
+            ),
+            isThreeLine: _latestTrip != null,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dashboardMetric(String label, int value, IconData icon) {
+    return SizedBox(
+      width: 220,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(icon, color: const Color(0xFF17445B)),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$value',
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  Text(label),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatDashboardDateTime(DateTime value) {
+    final date =
+        '${value.day.toString().padLeft(2, '0')}/'
+        '${value.month.toString().padLeft(2, '0')}/${value.year}';
+    final time =
+        '${value.hour.toString().padLeft(2, '0')}:'
+        '${value.minute.toString().padLeft(2, '0')}';
+    return '$date $time';
+  }
+
   Widget _usersTab() {
     final currentUserId = widget.client.auth.currentUser?.id;
     return Scaffold(
@@ -443,7 +573,7 @@ class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
     }
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Administración global'),
@@ -461,6 +591,7 @@ class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
           ],
           bottom: const TabBar(
             tabs: [
+              Tab(icon: Icon(Icons.dashboard_outlined), text: 'Dashboard'),
               Tab(icon: Icon(Icons.business_outlined), text: 'Empresas'),
               Tab(icon: Icon(Icons.people_outline), text: 'Usuarios'),
               Tab(icon: Icon(Icons.alt_route_rounded), text: 'Rutas'),
@@ -468,7 +599,12 @@ class _GlobalAdminScreenState extends State<GlobalAdminScreen> {
           ),
         ),
         body: TabBarView(
-          children: [_companiesTab(), _usersTab(), _routesTab()],
+          children: [
+            _dashboardTab(),
+            _companiesTab(),
+            _usersTab(),
+            _routesTab(),
+          ],
         ),
       ),
     );
@@ -928,10 +1064,7 @@ class _UserDialogState extends State<_UserDialog> {
                     value: 'admin',
                     child: Text('Administrador'),
                   ),
-                  DropdownMenuItem(
-                    value: 'employee',
-                    child: Text('Empleado'),
-                  ),
+                  DropdownMenuItem(value: 'employee', child: Text('Empleado')),
                 ],
                 onChanged: (value) {
                   if (value != null) {
@@ -945,14 +1078,13 @@ class _UserDialogState extends State<_UserDialog> {
               if (_role == 'employee') ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  initialValue: availableEmployees.any(
-                    (employee) => employee['id'] == _employeeId,
-                  )
+                  initialValue:
+                      availableEmployees.any(
+                        (employee) => employee['id'] == _employeeId,
+                      )
                       ? _employeeId
                       : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Empleado',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Empleado'),
                   items: availableEmployees
                       .map(
                         (employee) => DropdownMenuItem(
