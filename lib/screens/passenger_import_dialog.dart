@@ -117,17 +117,12 @@ class _PassengerImportDialogState extends State<PassengerImportDialog> {
       _result = null;
     });
     try {
-      final picked = await FilePicker.pickFiles(
+      final picked = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['xlsx'],
-        allowMultiple: false,
-        withData: true,
       );
-      if (picked == null || picked.files.isEmpty) return;
-      final bytes = picked.files.single.bytes;
-      if (bytes == null) {
-        throw const FormatException('No pude leer el contenido del archivo.');
-      }
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
       final existing = widget.passengers.where(
         (passenger) => passenger['company_id'] == _companyId,
       );

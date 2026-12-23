@@ -163,12 +163,10 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome>
     if (user == null) return null;
     final profile = await widget.client
         .from('profiles')
-        .select('role, is_active, archived_at')
+        .select('role, is_active')
         .eq('id', user.id)
         .maybeSingle();
-    if (profile?['is_active'] != true || profile?['archived_at'] != null) {
-      return null;
-    }
+    if (profile?['is_active'] != true) return null;
     return profile?['role'] as String?;
   }
 
