@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_theme.dart';
+import '../widgets/app_components.dart';
+
 class PasswordRecoveryScreen extends StatefulWidget {
   const PasswordRecoveryScreen({
     super.key,
@@ -57,8 +60,6 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
     if (_isPasswordUpdated) {
       return Scaffold(
         appBar: AppBar(title: const Text('Contraseña actualizada')),
@@ -72,7 +73,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                 children: [
                   const Icon(
                     Icons.check_circle_outline_rounded,
-                    color: Color(0xFF216B45),
+                    color: AppColors.green,
                     size: 56,
                   ),
                   const SizedBox(height: 16),
@@ -102,21 +103,8 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFE8EEF2)),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x0D163447),
-                      blurRadius: 28,
-                      offset: Offset(0, 12),
-                    ),
-                  ],
-                ),
+              child: AppSurfaceCard(
+                padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Form(
                   key: _formKey,
                   child: Column(
@@ -127,29 +115,28 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                         width: 56,
                         height: 56,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEAF2F5),
-                          borderRadius: BorderRadius.circular(18),
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.panel),
                         ),
                         child: const Icon(
                           Icons.lock_reset_rounded,
-                          color: Color(0xFF17445B),
+                          color: AppColors.navy,
                           size: 30,
                         ),
                       ),
                       const SizedBox(height: 20),
                       Text(
                         'Crea una contraseña nueva',
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(
-                              color: const Color(0xFF163447),
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: AppColors.navy,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       const Text(
                         'Usa al menos 8 caracteres y confírmala para continuar.',
                         style: TextStyle(
-                          color: Color(0xFF647681),
+                          color: AppColors.mutedText,
                           height: 1.45,
                         ),
                       ),
@@ -189,9 +176,9 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                       ),
                       if (_errorMessage != null) ...[
                         const SizedBox(height: 16),
-                        Text(
-                          _errorMessage!,
-                          style: TextStyle(color: colors.error),
+                        AppMessageBanner(
+                          tone: AppMessageTone.error,
+                          message: _errorMessage!,
                         ),
                       ],
                       const SizedBox(height: 24),

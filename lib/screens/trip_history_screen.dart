@@ -6,12 +6,22 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_theme.dart';
 import '../utils/csv_encoder.dart';
+import '../widgets/app_components.dart';
+import 'qr_check_in_screen.dart';
 
 class TripHistoryScreen extends StatefulWidget {
-  const TripHistoryScreen({super.key, required this.client});
+  const TripHistoryScreen({
+    super.key,
+    required this.client,
+    this.showAppBar = true,
+    this.allowEmployeeHistory = false,
+  });
 
   final SupabaseClient client;
+  final bool showAppBar;
+  final bool allowEmployeeHistory;
 
   @override
   State<TripHistoryScreen> createState() => _TripHistoryScreenState();
@@ -73,10 +83,10 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       if (profile == null ||
           profile['is_active'] != true ||
           companyId == null ||
-          (role != 'operator' && role != 'admin')) {
-        _setLoadError(
-          'Esta pantalla es para operadores y administradores activos.',
-        );
+          (role != 'operator' &&
+              role != 'admin' &&
+              !(widget.allowEmployeeHistory && role == 'employee'))) {
+        _setLoadError('Esta pantalla no está disponible para este perfil.');
         return;
       }
 
@@ -347,63 +357,83 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _openQrCheckIn() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => QrCheckInScreen(
+          client: widget.client,
+          onTripRegistered: () => unawaited(_loadData()),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final trips = _filteredTrips;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Historial de traslados'),
-        actions: [
-          IconButton(
-            tooltip: 'Actualizar',
-            onPressed: _isLoading ? null : () => unawaited(_loadData()),
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
-            tooltip: 'Exportar CSV',
-            onPressed: _isExporting || trips.isEmpty ? null : _exportCsv,
-            icon: _isExporting
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.download_outlined),
-          ),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
+      appBar: widget.showAppBar
+          ? AppBar(
+              title: Text(
+                _role == 'employee' ? 'Mi historial' : 'Historial de traslados',
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Actualizar',
+                  onPressed: _isLoading ? null : () => unawaited(_loadData()),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+                if (_role != 'employee')
+                  if (_role == 'operator')
+                    IconButton(
+                      tooltip: 'Escanear empleado',
+                      onPressed: _openQrCheckIn,
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                    ),
+                if (_role != 'employee')
+                  IconButton(
+                    tooltip: 'Exportar CSV',
+                    onPressed: _isExporting || trips.isEmpty
+                        ? null
+                        : _exportCsv,
+                    icon: _isExporting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_outlined),
+                  ),
+                if (!widget.allowEmployeeHistory)
+                  IconButton(
+                    tooltip: 'Cerrar sesión',
+                    onPressed: _signOut,
+                    icon: const Icon(Icons.logout_rounded),
+                  ),
+              ],
+            )
+          : null,
       body: _body(trips),
     );
   }
 
   Widget _body(List<Map<String, dynamic>> trips) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppStatePanel(
+        title: 'Cargando traslados',
+        message: 'Estamos consultando el historial disponible.',
+        icon: Icons.route_outlined,
+        isLoading: true,
+      );
     }
     if (_loadError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, size: 40),
-              const SizedBox(height: 12),
-              Text(_loadError!, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () => unawaited(_loadData()),
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+      return AppStatePanel(
+        title: 'No se pudo cargar el historial',
+        message: _loadError!,
+        icon: Icons.error_outline_rounded,
+        actionLabel: 'Reintentar',
+        onAction: () => unawaited(_loadData()),
       );
     }
 
@@ -424,25 +454,42 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   }
 
   Widget _heading() {
-    final label = _role == 'admin' ? 'Administrador' : 'Operador';
+    final title = _role == 'employee' ? 'Mi historial' : 'Panel de traslados';
+    final description = _role == 'employee'
+        ? 'Consulta los traslados registrados a tu nombre.'
+        : 'Consulta los viajes de tu empresa.';
+    final trips = _filteredTrips;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Panel de traslados',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: const Color(0xFF163447),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$label · Consulta los viajes de tu empresa.',
-            style: const TextStyle(color: Color(0xFF647681)),
-          ),
-        ],
+      child: AppSectionHeader(
+        title: title,
+        description: description,
+        trailing: widget.showAppBar
+            ? null
+            : Wrap(
+                spacing: AppSpacing.xs,
+                children: [
+                  IconButton(
+                    tooltip: 'Actualizar',
+                    onPressed: _isLoading ? null : () => unawaited(_loadData()),
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+                  if (_role != 'employee')
+                    IconButton(
+                      tooltip: 'Exportar CSV',
+                      onPressed: _isExporting || trips.isEmpty
+                          ? null
+                          : _exportCsv,
+                      icon: _isExporting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.download_outlined),
+                    ),
+                ],
+              ),
       ),
     );
   }
@@ -476,7 +523,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              Icon(icon, color: const Color(0xFF17445B)),
+              Icon(icon, color: AppColors.navy),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -625,7 +672,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
           Icon(
             hasFilters ? Icons.search_off_rounded : Icons.route_outlined,
             size: 42,
-            color: const Color(0xFF71828C),
+            color: AppColors.mutedText,
           ),
           const SizedBox(height: 12),
           Text(
@@ -664,7 +711,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                         ? 'Empleado no disponible'
                         : employeeName,
                     style: const TextStyle(
-                      color: Color(0xFF163447),
+                      color: AppColors.navy,
                       fontWeight: FontWeight.w700,
                       fontSize: 16,
                     ),
@@ -673,11 +720,11 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                 _statusBadge(
                   _text(trip['trip_type']),
                   trip['trip_type'] == 'Entrada'
-                      ? const Color(0xFFE6F4ED)
-                      : const Color(0xFFEAF2F5),
+                      ? AppColors.successSurface
+                      : AppColors.background,
                   trip['trip_type'] == 'Entrada'
-                      ? const Color(0xFF216B45)
-                      : const Color(0xFF17445B),
+                      ? AppColors.green
+                      : AppColors.navy,
                 ),
               ],
             ),
@@ -685,7 +732,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
               const SizedBox(height: 3),
               Text(
                 'Empleado #$employeeNumber',
-                style: const TextStyle(color: Color(0xFF647681)),
+                style: const TextStyle(color: AppColors.mutedText),
               ),
             ],
             const SizedBox(height: 12),
@@ -710,27 +757,30 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                 const Spacer(),
                 _statusBadge(
                   voided ? 'Anulado' : 'Activo',
-                  voided ? const Color(0xFFFCE9E8) : const Color(0xFFE6F4ED),
-                  voided ? const Color(0xFF9E3029) : const Color(0xFF216B45),
+                  voided ? AppColors.errorSurface : AppColors.successSurface,
+                  voided ? AppColors.errorText : AppColors.green,
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
               'Registrado por ${_text(creator?['full_name']).isEmpty ? 'usuario' : _text(creator?['full_name'])}',
-              style: const TextStyle(color: Color(0xFF647681), fontSize: 13),
+              style: const TextStyle(color: AppColors.mutedText, fontSize: 13),
             ),
             if (voided) ...[
               const SizedBox(height: 8),
               Text(
                 'Motivo: ${_text(trip['void_reason'])}',
-                style: const TextStyle(color: Color(0xFF8A322D)),
+                style: const TextStyle(color: AppColors.errorText),
               ),
               Text(
                 'Anulado por ${_text(voider?['full_name']).isEmpty ? 'usuario' : _text(voider?['full_name'])}',
-                style: const TextStyle(color: Color(0xFF647681), fontSize: 13),
+                style: const TextStyle(
+                  color: AppColors.mutedText,
+                  fontSize: 13,
+                ),
               ),
-            ] else ...[
+            ] else if (_role != 'employee') ...[
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,

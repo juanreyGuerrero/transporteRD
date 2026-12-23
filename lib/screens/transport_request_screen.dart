@@ -1,10 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_theme.dart';
+import '../widgets/app_components.dart';
+
 class TransportRequestScreen extends StatefulWidget {
-  const TransportRequestScreen({super.key, required this.client});
+  const TransportRequestScreen({
+    super.key,
+    required this.client,
+    this.showAppBar = true,
+  });
 
   final SupabaseClient client;
+  final bool showAppBar;
 
   @override
   State<TransportRequestScreen> createState() => _TransportRequestScreenState();
@@ -16,6 +24,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
   List<Map<String, dynamic>> _routes = [];
   String? _profileId;
   String? _companyId;
+  String? _companyName;
   String? _employeeId;
   String? _employeeName;
   String? _employeeNumber;
@@ -101,6 +110,16 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
         return;
       }
 
+      final company = await widget.client
+          .from('companies')
+          .select('name')
+          .eq('id', companyId)
+          .maybeSingle();
+      if (company == null) {
+        _setLoadError('No se pudo encontrar la empresa asociada al perfil.');
+        return;
+      }
+
       final routeRows = await widget.client
           .from('routes')
           .select('id, name, origin, destination')
@@ -111,6 +130,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
       setState(() {
         _profileId = user.id;
         _companyId = companyId;
+        _companyName = company['name'] as String?;
         _employeeId = employeeId;
         _employeeName = employee['full_name'] as String?;
         _employeeNumber = employee['employee_number'] as String?;
@@ -202,9 +222,8 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
       setState(() {
         _tripAt = _defaultTripAt();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Solicitud de traslado registrada.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Traslado registrado.')));
     } on PostgrestException catch (error) {
       if (mounted) setState(() => _submitError = error.message);
     } finally {
@@ -238,44 +257,44 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.primary,
-                borderRadius: BorderRadius.circular(12),
+      appBar: widget.showAppBar
+          ? AppBar(
+              title: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: colors.primary,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.directions_bus_rounded,
+                      color: Colors.white,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'TransporteRD',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                  ),
+                ],
               ),
-              child: const Icon(
-                Icons.directions_bus_rounded,
-                color: Colors.white,
-                size: 21,
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Text(
-              'TransporteRD',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
+              actions: [
+                IconButton(
+                  tooltip: 'Cerrar sesión',
+                  onPressed: _signOut,
+                  icon: const Icon(Icons.logout),
+                ),
+              ],
+            )
+          : null,
       body: _buildBody(context),
     );
   }
 
   Widget _buildBody(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
     if (_isLoading) {
       return const _StatusPanel(
         icon: Icons.route_outlined,
@@ -312,101 +331,42 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Hola, vamos a movernos',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: const Color(0xFF163447),
-                  fontWeight: FontWeight.w800,
-                ),
+              const AppSectionHeader(
+                title: 'Registrar traslado',
+                description:
+                    'Confirma tus datos y completa la información del viaje.',
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'Organiza tu próximo traslado en unos pocos pasos.',
-                style: TextStyle(color: Color(0xFF647681), fontSize: 15),
-              ),
-              const SizedBox(height: 22),
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF17445B), Color(0xFF24727A)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: const Icon(
-                        Icons.route_rounded,
-                        color: Colors.white,
-                        size: 30,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Tu traslado, bajo control',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(height: 5),
-                          Text(
-                            'Selecciona la ruta y los detalles del viaje.',
-                            style: TextStyle(
-                              color: Color(0xFFD7E8EA),
-                              height: 1.35,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 22),
+              const SizedBox(height: AppSpacing.xl),
               Form(
                 key: _formKey,
                 child: Column(
                   children: [
                     _FormSection(
-                      icon: Icons.alt_route_rounded,
-                      title: 'Elige tu ruta',
-                      subtitle: 'Solo aparecen rutas habilitadas para ti.',
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _selectedRouteId,
-                        decoration: const InputDecoration(
-                          labelText: 'Ruta asignada',
-                        ),
-                        items: _routes
-                            .map(
-                              (route) => DropdownMenuItem<String>(
-                                value: route['id'] as String,
-                                child: Text(
-                                  '${route['name']} · ${route['origin']} → '
-                                  '${route['destination']}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (value) =>
-                            setState(() => _selectedRouteId = value),
-                        validator: (value) =>
-                            value == null ? 'Selecciona una ruta.' : null,
+                      icon: Icons.badge_outlined,
+                      title: 'Empleado validado',
+                      subtitle: 'Este traslado se registrará a tu nombre.',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppMessageBanner(
+                            tone: AppMessageTone.success,
+                            message:
+                                '${_employeeName ?? 'Empleado'} · '
+                                'N.º ${_employeeNumber ?? ''}',
+                            icon: Icons.verified_rounded,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _FormSection(
+                      icon: Icons.business_outlined,
+                      title: 'Empresa',
+                      subtitle: 'Empresa asociada a tu perfil.',
+                      child: Text(
+                        _companyName ?? '',
+                        style: Theme.of(context).textTheme.bodyLarge
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -441,6 +401,54 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                     ),
                     const SizedBox(height: 14),
                     _FormSection(
+                      icon: Icons.alt_route_rounded,
+                      title: 'Elige tu ruta',
+                      subtitle: 'Solo aparecen rutas habilitadas para ti.',
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _selectedRouteId,
+                        decoration: const InputDecoration(
+                          labelText: 'Ruta asignada',
+                        ),
+                        items: _routes
+                            .map(
+                              (route) => DropdownMenuItem<String>(
+                                value: route['id'] as String,
+                                child: Text(
+                                  '${route['name']} · ${route['origin']} → '
+                                  '${route['destination']}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) =>
+                            setState(() => _selectedRouteId = value),
+                        validator: (value) =>
+                            value == null ? 'Selecciona una ruta.' : null,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _FormSection(
+                      icon: Icons.work_outline_rounded,
+                      title: 'Turno',
+                      subtitle: 'Indica el turno asociado al traslado.',
+                      child: TextFormField(
+                        controller: _shiftController,
+                        decoration: const InputDecoration(
+                          labelText: 'Turno',
+                          hintText: 'Ejemplo: Mañana',
+                          prefixIcon: Icon(Icons.work_outline_rounded),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Escribe el turno.';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _FormSection(
                       icon: Icons.schedule_rounded,
                       title: 'Fecha y hora',
                       subtitle: '¿Cuándo necesitas el traslado?',
@@ -466,49 +474,11 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    _FormSection(
-                      icon: Icons.badge_outlined,
-                      title: 'Empleado y detalles',
-                      subtitle: 'El traslado se registrará a tu nombre.',
-                      child: Column(
-                        children: [
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.person_outline_rounded),
-                            title: Text(_employeeName ?? 'Empleado'),
-                            subtitle: Text('Número ${_employeeNumber ?? ''}'),
-                          ),
-                          TextFormField(
-                            controller: _shiftController,
-                            decoration: const InputDecoration(
-                              labelText: 'Turno',
-                              hintText: 'Ejemplo: Mañana',
-                              prefixIcon: Icon(Icons.work_outline_rounded),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return 'Escribe el turno.';
-                              }
-                              return null;
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
                     if (_submitError != null) ...[
                       const SizedBox(height: 14),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(
-                          _submitError!,
-                          style: TextStyle(color: colors.onErrorContainer),
-                        ),
+                      AppMessageBanner(
+                        tone: AppMessageTone.error,
+                        message: _submitError!,
                       ),
                     ],
                     const SizedBox(height: 20),
@@ -528,7 +498,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                               children: [
                                 Icon(Icons.send_rounded, size: 19),
                                 SizedBox(width: 9),
-                                Text('Registrar solicitud'),
+                                Text('Registrar traslado'),
                               ],
                             ),
                     ),
@@ -537,9 +507,9 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Tu solicitud será validada según las reglas de tu empresa.',
+                'Se registrará con el empleado y la empresa vinculados a tu perfil.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFF71828C), fontSize: 12),
+                style: TextStyle(color: AppColors.mutedText, fontSize: 12),
               ),
             ],
           ),
@@ -564,13 +534,8 @@ class _FormSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE7EDF1)),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -580,10 +545,10 @@ class _FormSection extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF2F5),
-                  borderRadius: BorderRadius.circular(13),
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
-                child: Icon(icon, color: const Color(0xFF17445B), size: 21),
+                child: Icon(icon, color: AppColors.navy, size: 21),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -593,7 +558,7 @@ class _FormSection extends StatelessWidget {
                     Text(
                       title,
                       style: const TextStyle(
-                        color: Color(0xFF163447),
+                        color: AppColors.navy,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
@@ -602,7 +567,7 @@ class _FormSection extends StatelessWidget {
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Color(0xFF71828C),
+                        color: AppColors.mutedText,
                         fontSize: 12,
                       ),
                     ),
@@ -645,10 +610,12 @@ class _TripTypeOption extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFEAF2F5) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          color: isSelected
+              ? Theme.of(context).colorScheme.primaryContainer
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
-            color: isSelected ? primary : const Color(0xFFDCE5EB),
+            color: isSelected ? primary : AppColors.border,
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -663,14 +630,14 @@ class _TripTypeOption extends StatelessWidget {
                   Text(
                     label,
                     style: const TextStyle(
-                      color: Color(0xFF163447),
+                      color: AppColors.navy,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   Text(
                     caption,
                     style: const TextStyle(
-                      color: Color(0xFF71828C),
+                      color: AppColors.mutedText,
                       fontSize: 12,
                     ),
                   ),
@@ -708,13 +675,13 @@ class _DateTimeTile extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 76),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFDCE5EB)),
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(color: AppColors.border),
         ),
         child: Row(
           children: [
-            Icon(icon, color: const Color(0xFF17445B), size: 20),
+            Icon(icon, color: AppColors.navy, size: 20),
             const SizedBox(width: 9),
             Expanded(
               child: Column(
@@ -724,7 +691,7 @@ class _DateTimeTile extends StatelessWidget {
                   Text(
                     label,
                     style: const TextStyle(
-                      color: Color(0xFF71828C),
+                      color: AppColors.mutedText,
                       fontSize: 12,
                     ),
                   ),
@@ -733,7 +700,7 @@ class _DateTimeTile extends StatelessWidget {
                     value,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFF163447),
+                      color: AppColors.navy,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -764,71 +731,13 @@ class _StatusPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(28),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFFE7EDF1)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEAF2F5),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Icon(icon, color: const Color(0xFF17445B), size: 30),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF163447),
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF647681),
-                    height: 1.45,
-                  ),
-                ),
-                if (isLoading) ...[
-                  const SizedBox(height: 22),
-                  const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  ),
-                ],
-                if (onRetry != null) ...[
-                  const SizedBox(height: 22),
-                  OutlinedButton.icon(
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Intentar de nuevo'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
+    return AppStatePanel(
+      title: title,
+      message: message,
+      icon: icon,
+      isLoading: isLoading,
+      actionLabel: onRetry == null ? null : 'Intentar de nuevo',
+      onAction: onRetry,
     );
   }
 }

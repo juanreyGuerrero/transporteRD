@@ -1,10 +1,15 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_theme.dart';
 import '../utils/dashboard_date_range.dart';
 import '../utils/employee_directory_filter.dart';
+import '../widgets/app_components.dart';
+import 'qr_check_in_screen.dart';
+import 'trip_history_screen.dart';
 
 class AdminPanelScreen extends StatefulWidget {
   const AdminPanelScreen({
@@ -28,6 +33,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   final _employeeSearchController = TextEditingController();
   String? _employeeCompanyFilter;
   String? _employeeStatusFilter;
+  String _selectedSection = 'dashboard';
   int _tripsToday = 0;
   Map<String, dynamic>? _latestTrip;
   bool _isLoading = true;
@@ -62,7 +68,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           .order('name');
       final employees = await widget.client
           .from('employees')
-          .select('id, company_id, employee_number, full_name, is_active')
+          .select(
+            'id, company_id, employee_number, full_name, is_active, qr_token',
+          )
           .order('full_name');
       final dayRange = dashboardDayRange(DateTime.now());
       final tripsToday = await widget.client
@@ -218,6 +226,64 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     );
   }
 
+  Future<void> _showEmployeeQr(Map<String, dynamic> employee) async {
+    final token = employee['qr_token'] as String?;
+    if (token == null || token.isEmpty) {
+      _showError('Este empleado todavía no tiene un QR asignado.');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('QR del empleado'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              employee['full_name'] as String,
+              textAlign: TextAlign.center,
+              style: Theme.of(dialogContext).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Código ${employee['employee_number']}',
+              style: Theme.of(dialogContext).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.mutedText),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: QrImageView(
+                data: 'transporter-employee:$token',
+                size: 220,
+                backgroundColor: Colors.white,
+                errorCorrectionLevel: QrErrorCorrectLevel.M,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const Text(
+              'Este código solo contiene un identificador aleatorio. '
+              'No lo compartas públicamente.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.mutedText),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _setEmployeeActive(
     Map<String, dynamic> employee,
     bool isActive,
@@ -366,42 +432,71 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
   Widget _companiesTab() {
     return Scaffold(
-      body: _companies.isEmpty
-          ? const Center(child: Text('Todavía no hay empresas.'))
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _companies.length,
-              itemBuilder: (context, index) {
-                final company = _companies[index];
-                final active = company['is_active'] == true;
-                return Card(
-                  child: ListTile(
-                    title: Text(company['name'] as String),
-                    subtitle: Text(
-                      'Cierre de solicitudes: '
-                      '${(company['request_cutoff_time'] as String).substring(0, 5)}'
-                      '${active ? '' : ' · Inactiva'}',
-                    ),
-                    leading: const Icon(Icons.business_outlined),
-                    trailing: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: 'Editar empresa',
-                          onPressed: () => _showCompanyDialog(company),
-                          icon: const Icon(Icons.edit_outlined),
-                        ),
-                        Switch(
-                          value: active,
-                          onChanged: (value) =>
-                              _setCompanyActive(company, value),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.sm,
             ),
+            child: AppSectionHeader(
+              title: 'Empresas',
+              description: 'Administra las empresas cliente y sus horarios.',
+            ),
+          ),
+          Expanded(
+            child: _companies.isEmpty
+                ? const AppStatePanel(
+                    title: 'Aún no hay empresas',
+                    message: 'Agrega una empresa para comenzar a organizar el servicio.',
+                    icon: Icons.business_outlined,
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      96,
+                    ),
+                    itemCount: _companies.length,
+                    itemBuilder: (context, index) {
+                      final company = _companies[index];
+                      final active = company['is_active'] == true;
+                      return Card(
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            child: Icon(Icons.business_outlined),
+                          ),
+                          title: Text(company['name'] as String),
+                          subtitle: Text(
+                            'Cierre de solicitudes: '
+                            '${(company['request_cutoff_time'] as String).substring(0, 5)}'
+                            '${active ? '' : ' · Inactiva'}',
+                          ),
+                          trailing: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              IconButton(
+                                tooltip: 'Editar empresa',
+                                onPressed: () => _showCompanyDialog(company),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                              Switch(
+                                value: active,
+                                onChanged: (value) =>
+                                    _setCompanyActive(company, value),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showCompanyDialog(),
         icon: const Icon(Icons.add_business_outlined),
@@ -418,7 +513,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const AppSectionHeader(
+                  title: 'Directorio de empleados',
+                  description: 'Busca y administra empleados de las empresas.',
+                ),
+                const SizedBox(height: AppSpacing.lg),
                 TextField(
                   controller: _employeeSearchController,
                   onChanged: (_) => setState(() {}),
@@ -532,6 +633,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               IconButton(
+                                tooltip: active
+                                    ? 'Mostrar QR del empleado'
+                                    : 'Reactiva el empleado para usar su QR',
+                                onPressed: active
+                                    ? () => _showEmployeeQr(employee)
+                                    : null,
+                                icon: const Icon(Icons.qr_code_2_rounded),
+                              ),
+                              IconButton(
                                 tooltip: 'Editar empleado',
                                 onPressed: () => _showEmployeeDialog(employee),
                                 icon: const Icon(Icons.edit_outlined),
@@ -555,7 +665,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             ? () => _showEmployeeDialog()
             : null,
         icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Nuevo empleado'),
+        label: const Text('Agregar empleado'),
       ),
     );
   }
@@ -586,17 +696,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          'Resumen de la operación',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            color: const Color(0xFF163447),
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Traslados de hoy según la hora local de este dispositivo.',
-          style: TextStyle(color: Color(0xFF647681)),
+        const AppSectionHeader(
+          title: 'Resumen de la operación',
+          description:
+              'Traslados de hoy según la hora local de este dispositivo.',
         ),
         const SizedBox(height: 16),
         LayoutBuilder(
@@ -657,7 +760,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            Icon(icon, color: const Color(0xFF17445B)),
+            Icon(icon, color: AppColors.navy),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -691,61 +794,86 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Widget _usersTab() {
     final currentUserId = widget.client.auth.currentUser?.id;
     return Scaffold(
-      body: _users.isEmpty
-          ? const Center(child: Text('Todavía no hay usuarios.'))
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _users.length,
-              itemBuilder: (context, index) {
-                final user = _users[index];
-                final profile = user['profile'] == null
-                    ? null
-                    : Map<String, dynamic>.from(user['profile'] as Map);
-                final role = profile?['role'] as String?;
-                final globalAdmin = role == 'global_admin';
-                final isCurrentUser = user['id'] == currentUserId;
-                final canEdit = !globalAdmin && !isCurrentUser;
-                final company = _companies.where(
-                  (item) => item['id'] == profile?['company_id'],
-                );
-                final companyName = company.isEmpty
-                    ? 'Sin empresa'
-                    : company.first['name'] as String;
-                final email = user['email'] as String? ?? 'Sin correo';
-                final fullName = profile?['full_name'] as String?;
-                final active = profile?['is_active'] == true;
-                return Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      child: Icon(
-                        globalAdmin
-                            ? Icons.admin_panel_settings_outlined
-                            : Icons.person_outline,
-                      ),
-                    ),
-                    title: Text(
-                      fullName?.isNotEmpty == true ? fullName! : email,
-                    ),
-                    subtitle: Text(
-                      '$email\n${role ?? 'Sin perfil'} · $companyName'
-                      '${profile == null
-                          ? ''
-                          : active
-                          ? ''
-                          : ' · Inactivo'}',
-                    ),
-                    isThreeLine: true,
-                    trailing: IconButton(
-                      tooltip: globalAdmin
-                          ? 'Perfil de administrador global protegido'
-                          : 'Editar perfil',
-                      onPressed: canEdit ? () => _showUserDialog(user) : null,
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                  ),
-                );
-              },
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.sm,
             ),
+            child: AppSectionHeader(
+              title: 'Usuarios y permisos',
+              description: 'Invita y administra el acceso al sistema.',
+            ),
+          ),
+          Expanded(
+            child: _users.isEmpty
+                ? const AppStatePanel(
+                    title: 'Aún no hay usuarios',
+                    message:
+                        'Invita a una persona para darle acceso al sistema.',
+                    icon: Icons.people_outline_rounded,
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    itemCount: _users.length,
+                    itemBuilder: (context, index) {
+                      final user = _users[index];
+                      final profile = user['profile'] == null
+                          ? null
+                          : Map<String, dynamic>.from(user['profile'] as Map);
+                      final role = profile?['role'] as String?;
+                      final globalAdmin = role == 'global_admin';
+                      final isCurrentUser = user['id'] == currentUserId;
+                      final canEdit = !globalAdmin && !isCurrentUser;
+                      final company = _companies.where(
+                        (item) => item['id'] == profile?['company_id'],
+                      );
+                      final companyName = company.isEmpty
+                          ? 'Sin empresa'
+                          : company.first['name'] as String;
+                      final email = user['email'] as String? ?? 'Sin correo';
+                      final fullName = profile?['full_name'] as String?;
+                      final active = profile?['is_active'] == true;
+                      return Card(
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            child: Icon(
+                              globalAdmin
+                                  ? Icons.admin_panel_settings_outlined
+                                  : Icons.person_outline,
+                            ),
+                          ),
+                          title: Text(
+                            fullName?.isNotEmpty == true ? fullName! : email,
+                          ),
+                          subtitle: Text(
+                            '$email\n${role ?? 'Sin perfil'} · $companyName'
+                            '${profile == null
+                                ? ''
+                                : active
+                                ? ''
+                                : ' · Inactivo'}',
+                          ),
+                          isThreeLine: true,
+                          trailing: IconButton(
+                            tooltip: globalAdmin
+                                ? 'Perfil de administrador global protegido'
+                                : 'Editar perfil',
+                            onPressed: canEdit
+                                ? () => _showUserDialog(user)
+                                : null,
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _companies.any((company) => company['is_active'] == true)
             ? () => _showUserDialog()
@@ -758,40 +886,65 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
   Widget _routesTab() {
     return Scaffold(
-      body: _routes.isEmpty
-          ? const Center(child: Text('Todavía no hay rutas.'))
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _routes.length,
-              itemBuilder: (context, index) {
-                final route = _routes[index];
-                final active = route['is_active'] == true;
-                return Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.alt_route_rounded),
-                    title: Text(route['name'] as String),
-                    subtitle: Text(
-                      '${route['origin']} → ${route['destination']}'
-                      '${active ? '' : ' · Inactiva'}',
-                    ),
-                    trailing: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: 'Editar ruta',
-                          onPressed: () => _showRouteDialog(route),
-                          icon: const Icon(Icons.edit_outlined),
-                        ),
-                        Switch(
-                          value: active,
-                          onChanged: (value) => _setRouteActive(route, value),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.sm,
             ),
+            child: AppSectionHeader(
+              title: 'Rutas',
+              description: 'Mantén actualizados los recorridos disponibles.',
+            ),
+          ),
+          Expanded(
+            child: _routes.isEmpty
+                ? const AppStatePanel(
+                    title: 'Aún no hay rutas',
+                    message: 'Crea una ruta para habilitarla en los traslados.',
+                    icon: Icons.alt_route_rounded,
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    itemCount: _routes.length,
+                    itemBuilder: (context, index) {
+                      final route = _routes[index];
+                      final active = route['is_active'] == true;
+                      return Card(
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            child: Icon(Icons.alt_route_rounded),
+                          ),
+                          title: Text(route['name'] as String),
+                          subtitle: Text(
+                            '${route['origin']} → ${route['destination']}'
+                            '${active ? '' : ' · Inactiva'}',
+                          ),
+                          trailing: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              IconButton(
+                                tooltip: 'Editar ruta',
+                                onPressed: () => _showRouteDialog(route),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                              Switch(
+                                value: active,
+                                onChanged: (value) =>
+                                    _setRouteActive(route, value),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showRouteDialog(),
         icon: const Icon(Icons.add_road),
@@ -800,77 +953,248 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     );
   }
 
+  List<_AdminDestination> get _destinations => [
+    const _AdminDestination(
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: Icons.dashboard_outlined,
+    ),
+    const _AdminDestination(
+      id: 'trips',
+      label: 'Traslados',
+      icon: Icons.route_outlined,
+    ),
+    const _AdminDestination(
+      id: 'scan',
+      label: 'Escanear QR',
+      icon: Icons.qr_code_scanner_rounded,
+    ),
+    if (widget.isGlobalAdmin)
+      const _AdminDestination(
+        id: 'companies',
+        label: 'Empresas',
+        icon: Icons.business_outlined,
+      ),
+    const _AdminDestination(
+      id: 'employees',
+      label: 'Empleados',
+      icon: Icons.badge_outlined,
+    ),
+    const _AdminDestination(
+      id: 'routes',
+      label: 'Rutas',
+      icon: Icons.alt_route_rounded,
+    ),
+    const _AdminDestination(
+      id: 'users',
+      label: 'Usuarios',
+      icon: Icons.people_outline,
+    ),
+    const _AdminDestination(
+      id: 'reports',
+      label: 'Reportes',
+      icon: Icons.bar_chart_outlined,
+    ),
+  ];
+
+  void _selectSection(_AdminDestination destination, {required bool close}) {
+    setState(() => _selectedSection = destination.id);
+    if (close) Navigator.of(context).pop();
+  }
+
+  Widget _navigationPanel({required bool drawer}) {
+    final selected = _selectedSection;
+    return Container(
+      width: 252,
+      color: AppColors.surface,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.navy,
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                    ),
+                    child: const Icon(
+                      Icons.directions_bus_rounded,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'TransporteRD',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          widget.isGlobalAdmin
+                              ? 'Administración global'
+                              : 'Administración de empresa',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppColors.mutedText),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                children: [
+                  for (final destination in _destinations)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: ListTile(
+                        selected: selected == destination.id,
+                        selectedTileColor: AppColors.blue.withValues(
+                          alpha: 0.1,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppRadius.control,
+                          ),
+                        ),
+                        leading: Icon(
+                          destination.icon,
+                          color: selected == destination.id
+                              ? AppColors.blue
+                              : AppColors.mutedText,
+                        ),
+                        title: Text(destination.label),
+                        onTap: () => _selectSection(destination, close: drawer),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionBody() {
+    return switch (_selectedSection) {
+      'trips' when !widget.isGlobalAdmin => TripHistoryScreen(
+        client: widget.client,
+        showAppBar: false,
+      ),
+      'trips' => const Scaffold(
+        body: AppStatePanel(
+          title: 'Historial global no disponible',
+          message:
+              'El historial actual está limitado a cada empresa. '
+              'No se ha añadido una vista global de traslados.',
+          icon: Icons.route_outlined,
+        ),
+      ),
+      'scan' => QrCheckInScreen(
+        client: widget.client,
+        showAppBar: false,
+        onTripRegistered: () => unawaited(_loadData()),
+      ),
+      'companies' when widget.isGlobalAdmin => _companiesTab(),
+      'employees' => _employeesTab(),
+      'routes' => _routesTab(),
+      'users' => _usersTab(),
+      'reports' => const Scaffold(
+        body: AppStatePanel(
+          title: 'Reportes independientes no disponibles',
+          message:
+              'Puedes filtrar los traslados y exportarlos a CSV desde la '
+              'sección Traslados.',
+          icon: Icons.bar_chart_outlined,
+        ),
+      ),
+      _ => _dashboardTab(),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: AppStatePanel(
+          title: 'Cargando administración',
+          message: 'Estamos preparando los datos de tu empresa.',
+          icon: Icons.dashboard_outlined,
+          isLoading: true,
+        ),
+      );
     }
     if (_loadError != null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Administración global')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 40),
-                const SizedBox(height: 12),
-                Text(_loadError!, textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () => unawaited(_loadData()),
-                  child: const Text('Reintentar'),
-                ),
-              ],
-            ),
-          ),
+        body: AppStatePanel(
+          title: 'No se pudo cargar la administración',
+          message: _loadError!,
+          icon: Icons.error_outline_rounded,
+          actionLabel: 'Reintentar',
+          onAction: () => unawaited(_loadData()),
         ),
       );
     }
 
-    final tabs = [
-      const Tab(icon: Icon(Icons.dashboard_outlined), text: 'Dashboard'),
-      if (widget.isGlobalAdmin)
-        const Tab(icon: Icon(Icons.business_outlined), text: 'Empresas'),
-      const Tab(icon: Icon(Icons.badge_outlined), text: 'Empleados'),
-      const Tab(icon: Icon(Icons.people_outline), text: 'Usuarios'),
-      const Tab(icon: Icon(Icons.alt_route_rounded), text: 'Rutas'),
-    ];
-    final tabViews = [
-      _dashboardTab(),
-      if (widget.isGlobalAdmin) _companiesTab(),
-      _employeesTab(),
-      _usersTab(),
-      _routesTab(),
-    ];
-    return DefaultTabController(
-      length: tabs.length,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.isGlobalAdmin
-                ? 'Administración global'
-                : 'Administración de empresa',
+    final isWideLayout = MediaQuery.sizeOf(context).width >= 1000;
+    final selectedDestination = _destinations.firstWhere(
+      (destination) => destination.id == _selectedSection,
+      orElse: () => _destinations.first,
+    );
+    return Scaffold(
+      drawer: isWideLayout
+          ? null
+          : Drawer(child: _navigationPanel(drawer: true)),
+      appBar: AppBar(
+        title: Text(selectedDestination.label),
+        actions: [
+          IconButton(
+            tooltip: 'Actualizar',
+            onPressed: () => unawaited(_loadData()),
+            icon: const Icon(Icons.refresh_rounded),
           ),
-          actions: [
-            IconButton(
-              tooltip: 'Actualizar',
-              onPressed: () => unawaited(_loadData()),
-              icon: const Icon(Icons.refresh),
-            ),
-            IconButton(
-              tooltip: 'Cerrar sesión',
-              onPressed: _signOut,
-              icon: const Icon(Icons.logout),
-            ),
-          ],
-          bottom: TabBar(isScrollable: true, tabs: tabs),
-        ),
-        body: TabBarView(children: tabViews),
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            onPressed: _signOut,
+            icon: const Icon(Icons.logout_rounded),
+          ),
+        ],
+      ),
+      body: Row(
+        children: [
+          if (isWideLayout) _navigationPanel(drawer: false),
+          Expanded(child: _sectionBody()),
+        ],
       ),
     );
   }
+}
+
+class _AdminDestination {
+  const _AdminDestination({
+    required this.id,
+    required this.label,
+    required this.icon,
+  });
+
+  final String id;
+  final String label;
+  final IconData icon;
 }
 
 class _CompanyDialog extends StatefulWidget {

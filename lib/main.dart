@@ -8,7 +8,8 @@ import 'screens/admin_panel_screen.dart';
 import 'screens/password_recovery_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/trip_history_screen.dart';
-import 'screens/transport_request_screen.dart';
+import 'screens/employee_home_screen.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,51 +45,7 @@ class TransporteApp extends StatelessWidget {
     return MaterialApp(
       title: 'TransporteRD',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF17445B),
-          brightness: Brightness.light,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF4F7FA),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF4F7FA),
-          foregroundColor: Color(0xFF163447),
-          elevation: 0,
-          centerTitle: false,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 16,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFFDCE5EB)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFFDCE5EB)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFF17445B), width: 1.5),
-          ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF17445B),
-            foregroundColor: Colors.white,
-            minimumSize: const Size.fromHeight(56),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            textStyle: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ),
-      ),
+      theme: AppTheme.light,
       home: _AuthGate(
         client: client ?? Supabase.instance.client,
         initialPasswordSetup: initialPasswordSetup,
@@ -98,10 +55,7 @@ class TransporteApp extends StatelessWidget {
 }
 
 class _AuthGate extends StatefulWidget {
-  const _AuthGate({
-    required this.client,
-    required this.initialPasswordSetup,
-  });
+  const _AuthGate({required this.client, required this.initialPasswordSetup});
 
   final SupabaseClient client;
   final bool initialPasswordSetup;
@@ -200,16 +154,13 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
           return AdminPanelScreen(client: widget.client);
         }
         if (snapshot.data == 'admin') {
-          return AdminPanelScreen(
-            client: widget.client,
-            isGlobalAdmin: false,
-          );
+          return AdminPanelScreen(client: widget.client, isGlobalAdmin: false);
         }
         if (snapshot.data == 'operator') {
           return TripHistoryScreen(client: widget.client);
         }
         if (snapshot.data == 'employee') {
-          return TransportRequestScreen(client: widget.client);
+          return EmployeeHomeScreen(client: widget.client);
         }
         return Scaffold(
           appBar: AppBar(

@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_theme.dart';
+import '../widgets/app_components.dart';
+
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.client});
 
@@ -179,7 +182,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   Text(
                     'Qué bueno tenerte\nde vuelta',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: const Color(0xFF163447),
+                      color: AppColors.navy,
                       fontWeight: FontWeight.w800,
                       height: 1.12,
                     ),
@@ -187,26 +190,12 @@ class _SignInScreenState extends State<SignInScreen> {
                   const SizedBox(height: 10),
                   Text(
                     'Accede para organizar tus traslados de forma sencilla.',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: const Color(0xFF647681),
-                      height: 1.45,
-                    ),
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(color: AppColors.mutedText, height: 1.45),
                   ),
                   const SizedBox(height: 28),
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: const Color(0xFFE8EEF2)),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x0D163447),
-                          blurRadius: 28,
-                          offset: Offset(0, 12),
-                        ),
-                      ],
-                    ),
+                  AppSurfaceCard(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
                     child: Form(
                       key: _formKey,
                       child: Column(
@@ -220,7 +209,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           const SizedBox(height: 6),
                           const Text(
                             'Entra con tu contraseña o recibe un enlace por correo.',
-                            style: TextStyle(color: Color(0xFF647681)),
+                            style: TextStyle(color: AppColors.mutedText),
                           ),
                           const SizedBox(height: 24),
                           TextFormField(
@@ -282,47 +271,16 @@ class _SignInScreenState extends State<SignInScreen> {
                           ),
                           if (_errorMessage != null) ...[
                             const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: colors.errorContainer,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.error_outline,
-                                    color: colors.onErrorContainer,
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      _errorMessage!,
-                                      style: TextStyle(
-                                        color: colors.onErrorContainer,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            AppMessageBanner(
+                              tone: AppMessageTone.error,
+                              message: _errorMessage!,
                             ),
                           ],
                           if (_successMessage != null) ...[
                             const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: colors.primaryContainer,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                _successMessage!,
-                                style: TextStyle(
-                                  color: colors.onPrimaryContainer,
-                                ),
-                              ),
+                            AppMessageBanner(
+                              tone: AppMessageTone.success,
+                              message: _successMessage!,
                             ),
                           ],
                           const SizedBox(height: 24),
@@ -363,7 +321,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       Icon(
                         Icons.verified_user_outlined,
                         size: 17,
-                        color: Color(0xFF71828C),
+                        color: AppColors.mutedText,
                       ),
                       SizedBox(width: 8),
                       Flexible(
@@ -371,7 +329,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           'Acceso seguro para usuarios autorizados',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Color(0xFF71828C),
+                            color: AppColors.mutedText,
                             fontSize: 13,
                           ),
                         ),
