@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart' as zip;
 import 'package:excel/excel.dart';
 
 class PassengerImportEntry {
@@ -49,7 +51,7 @@ PassengerImportPreview parsePassengerWorkbook(
   required Set<String> existingEmployeeNumbers,
   required Set<String> existingIdentificationNumbers,
 }) {
-  final workbook = Excel.decodeBytes(bytes);
+  final workbook = Excel.decodeBytes(_normalizeCustomNumberFormatIds(bytes));
   if (workbook.tables.isEmpty) {
     throw const FormatException('El archivo no contiene hojas de Excel.');
   }
@@ -190,6 +192,65 @@ PassengerImportPreview parsePassengerWorkbook(
     );
   }
   return PassengerImportPreview(rows: rows, issues: issues);
+}
+
+Uint8List _normalizeCustomNumberFormatIds(Uint8List bytes) {
+  final workbookArchive = zip.ZipDecoder().decodeBytes(bytes);
+  final stylesIndex = workbookArchive.files.indexWhere(
+    (file) => file.name == 'xl/styles.xml',
+  );
+  if (stylesIndex < 0) return bytes;
+
+  final stylesFile = workbookArchive[stylesIndex];
+  final originalStyles = utf8.decode(stylesFile.content as List<int>);
+  final formatIds = <int, int>{};
+  final formatTagPattern = RegExp(r'<numFmt\b[^>]*>');
+  final existingFormatIds = formatTagPattern
+      .allMatches(originalStyles)
+      .map((match) => match.group(0)!)
+      .map((tag) => RegExp(r'\bnumFmtId="(\d+)"').firstMatch(tag))
+      .whereType<RegExpMatch>()
+      .map((match) => int.parse(match.group(1)!))
+      .where((id) => id >= 164);
+  var nextFormatId = existingFormatIds.isEmpty
+      ? 164
+      : existingFormatIds.reduce((a, b) => a > b ? a : b) + 1;
+  var normalizedStyles = originalStyles.replaceAllMapped(formatTagPattern, (
+    match,
+  ) {
+    final tag = match.group(0)!;
+    final idMatch = RegExp(r'\bnumFmtId="(\d+)"').firstMatch(tag);
+    if (idMatch == null) return tag;
+    final formatId = int.parse(idMatch.group(1)!);
+    if (formatId >= 164) return tag;
+    final normalizedId = formatIds.putIfAbsent(formatId, () => nextFormatId++);
+    return tag.replaceFirst('numFmtId="$formatId"', 'numFmtId="$normalizedId"');
+  });
+  if (formatIds.isEmpty) return bytes;
+
+  normalizedStyles = normalizedStyles.replaceAllMapped(RegExp(r'<xf\b[^>]*>'), (
+    match,
+  ) {
+    final tag = match.group(0)!;
+    final idMatch = RegExp(r'\bnumFmtId="(\d+)"').firstMatch(tag);
+    if (idMatch == null) return tag;
+    final normalizedId = formatIds[int.parse(idMatch.group(1)!)];
+    if (normalizedId == null) return tag;
+    return tag.replaceFirst(
+      'numFmtId="${idMatch.group(1)}"',
+      'numFmtId="$normalizedId"',
+    );
+  });
+
+  final normalizedBytes = Uint8List.fromList(utf8.encode(normalizedStyles));
+  workbookArchive[stylesIndex] = zip.ArchiveFile(
+    stylesFile.name,
+    normalizedBytes.length,
+    normalizedBytes,
+    zip.ArchiveFile.DEFLATE,
+  );
+  final encoded = zip.ZipEncoder().encode(workbookArchive);
+  return encoded == null ? bytes : Uint8List.fromList(encoded);
 }
 
 String _cellText(CellValue? value) => switch (value) {
