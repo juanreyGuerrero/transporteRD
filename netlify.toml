@@ -1,7 +1,2 @@
 [build]
-command = "bash tool/netlify_build.sh"
-publish = "build/web"
-
-[build.environment]
-FLUTTER_VERSION = "3.50.3"
-
+publish = "web-dist"
