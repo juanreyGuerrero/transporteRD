@@ -66,7 +66,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
       if (profile?['is_active'] != true ||
           !{'operator', 'admin', 'global_admin'}.contains(role)) {
         throw const FormatException(
-          'Solo operadores y administradores activos pueden escanear empleados.',
+          'Solo operadores y administradores activos pueden escanear pasajeros.',
         );
       }
       if (!mounted) return;
@@ -97,15 +97,18 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
     final value = capture.barcodes.first.rawValue;
     if (value == null) return;
 
-    const prefix = 'transporter-employee:';
-    final token = value.startsWith(prefix)
-        ? value.substring(prefix.length)
+    const passengerPrefix = 'transporter-passenger:';
+    const legacyPrefix = 'transporter-employee:';
+    final token = value.startsWith(passengerPrefix)
+        ? value.substring(passengerPrefix.length)
+        : value.startsWith(legacyPrefix)
+        ? value.substring(legacyPrefix.length)
         : '';
     final uuidPattern = RegExp(
       r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
     );
     if (!uuidPattern.hasMatch(token)) {
-      _showMessage('El QR no corresponde a un empleado de TransporteRD.');
+      _showMessage('El QR no corresponde a un pasajero de TransporteRD.');
       return;
     }
 
@@ -123,7 +126,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
           .maybeSingle();
       if (employee == null) {
         throw const FormatException(
-          'No se encontró un empleado activo autorizado para esta cuenta.',
+          'No se encontró un pasajero activo autorizado para esta cuenta.',
         );
       }
       final companyId = employee['company_id'] as String;
@@ -152,7 +155,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
             );
       if (_role != 'global_admin' && companyId != _companyId) {
         throw const FormatException(
-          'El empleado pertenece a una empresa que no puedes administrar.',
+          'El pasajero pertenece a una empresa que no puedes administrar.',
         );
       }
       if (!mounted) return;
@@ -233,7 +236,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: widget.showAppBar
-          ? AppBar(title: const Text('Escanear empleado'))
+          ? AppBar(title: const Text('Escanear pasajero'))
           : null,
       body: _isLoading
           ? const AppStatePanel(
@@ -272,7 +275,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
               const AppSectionHeader(
                 title: 'Check-in por QR',
                 description:
-                    'Escanea el código del empleado y confirma su traslado.',
+                    'Escanea el QR del pasajero y confirma el check-in.',
               ),
               const SizedBox(height: AppSpacing.lg),
               AppSurfaceCard(
@@ -342,8 +345,8 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
           const SizedBox(height: AppSpacing.md),
           Text(
             _isLookingUp
-                ? 'Validando empleado…'
-                : 'Centra el QR del empleado dentro del recuadro.',
+                ? 'Validando pasajero…'
+                : 'Centra el QR del pasajero dentro del recuadro.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: AppColors.mutedText),
@@ -362,7 +365,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
           AppMessageBanner(
             tone: AppMessageTone.success,
             icon: Icons.verified_rounded,
-            message: 'Empleado activo y validado',
+            message: 'Pasajero activo y validado',
           ),
           const SizedBox(height: AppSpacing.lg),
           Text(
@@ -432,7 +435,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
           TextButton.icon(
             onPressed: _isSaving ? null : _resumeScanner,
             icon: const Icon(Icons.qr_code_scanner_rounded),
-            label: const Text('Escanear otro empleado'),
+            label: const Text('Escanear otro pasajero'),
           ),
         ],
       ),

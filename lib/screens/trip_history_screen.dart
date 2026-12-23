@@ -216,8 +216,8 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       [
         'Fecha y hora',
         'Tipo',
-        'Empleado',
-        'Número de empleado',
+        'Pasajero',
+        'Número de pasajero',
         'Ruta',
         'Origen',
         'Destino',
@@ -387,7 +387,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                 if (_role != 'employee')
                   if (_role == 'operator')
                     IconButton(
-                      tooltip: 'Escanear empleado',
+                      tooltip: 'Escanear pasajero',
                       onPressed: _openQrCheckIn,
                       icon: const Icon(Icons.qr_code_scanner_rounded),
                     ),
@@ -555,7 +555,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
               controller: _searchController,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                labelText: 'Buscar empleado o ruta',
+                labelText: 'Buscar pasajero o ruta',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _searchController.text.isEmpty
                     ? null
@@ -597,7 +597,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                   width: 190,
                   child: DropdownButtonFormField<String>(
                     initialValue: _employeeFilter ?? '',
-                    decoration: const InputDecoration(labelText: 'Empleado'),
+                    decoration: const InputDecoration(labelText: 'Pasajero'),
                     items: [
                       const DropdownMenuItem(value: '', child: Text('Todos')),
                       for (final entry in _employeesById.entries)
@@ -708,7 +708,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                 Expanded(
                   child: Text(
                     employeeName.isEmpty
-                        ? 'Empleado no disponible'
+                        ? 'Pasajero no disponible'
                         : employeeName,
                     style: const TextStyle(
                       color: AppColors.navy,
@@ -731,7 +731,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
             if (employeeNumber.isNotEmpty) ...[
               const SizedBox(height: 3),
               Text(
-                'Empleado #$employeeNumber',
+                'Pasajero #$employeeNumber',
                 style: const TextStyle(color: AppColors.mutedText),
               ),
             ],

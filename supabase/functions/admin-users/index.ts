@@ -186,7 +186,7 @@ Deno.serve(async (request: Request) => {
     if (role === "employee") {
       const { data: employee, error: employeeError } = await adminClient
         .from("employees")
-        .select("id")
+        .select("id, email")
         .eq("id", employeeId)
         .eq("company_id", companyId)
         .eq("is_active", true)
@@ -196,6 +196,10 @@ Deno.serve(async (request: Request) => {
       }
       if (!employee) {
         return respond({ error: "Select an active employee in this company." }, 400);
+      }
+      if (typeof employee.email !== "string" ||
+          employee.email.trim().toLowerCase() !== email.toLowerCase()) {
+        return respond({ error: "The invitation email must match the passenger email." }, 400);
       }
 
       const { data: linkedProfile, error: linkedError } = await adminClient
@@ -216,6 +220,12 @@ Deno.serve(async (request: Request) => {
         data: { full_name: fullName },
       });
     if (inviteError) {
+      if (role === "employee") {
+        await adminClient
+          .from("employees")
+          .update({ invitation_status: "failed" })
+          .eq("id", employeeId);
+      }
       return respond({ error: inviteError.message }, 400);
     }
     if (!inviteData.user) {
@@ -240,7 +250,22 @@ Deno.serve(async (request: Request) => {
           : `Profile creation failed; the invitation was rolled back: ${profileError.message}`,
       }, 500);
     }
-    return respond({ user_id: inviteData.user.id });
+    if (role === "employee") {
+      const { error: invitationStatusError } = await adminClient
+        .from("employees")
+        .update({
+          invitation_status: "sent",
+          invitation_sent_at: new Date().toISOString(),
+        })
+        .eq("id", employeeId);
+      if (invitationStatusError) {
+        return respond({
+          user_id: inviteData.user.id,
+          warning: "The invitation was sent, but its status could not be saved.",
+        });
+      }
+    }
+    return respond({ user_id: inviteData.user.id, invitation_status: "sent" });
   }
 
   if (action === "save-profile") {

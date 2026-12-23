@@ -7,7 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../theme/app_theme.dart';
 import '../utils/dashboard_date_range.dart';
 import '../utils/employee_directory_filter.dart';
+import '../utils/passenger_spreadsheet.dart';
 import '../widgets/app_components.dart';
+import 'passenger_import_dialog.dart';
 import 'qr_check_in_screen.dart';
 import 'trip_history_screen.dart';
 
@@ -69,7 +71,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       final employees = await widget.client
           .from('employees')
           .select(
-            'id, company_id, employee_number, full_name, is_active, qr_token',
+            'id, company_id, employee_number, identification_number, phone, '
+            'email, invitation_status, invitation_sent_at, full_name, '
+            'is_active, qr_token',
           )
           .order('full_name');
       final dayRange = dashboardDayRange(DateTime.now());
@@ -185,24 +189,183 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     Map<String, dynamic>? employee,
     String companyId,
     String employeeNumber,
+    String identificationNumber,
+    String phone,
+    String email,
     String fullName,
     bool isActive,
   ) async {
     final values = {
       'company_id': companyId,
       'employee_number': employeeNumber,
+      'identification_number': identificationNumber.isEmpty
+          ? null
+          : identificationNumber,
+      'phone': phone.isEmpty ? null : phone,
+      'email': email.isEmpty ? null : email.toLowerCase(),
       'full_name': fullName,
       'is_active': isActive,
     };
+    late final String employeeId;
     if (employee == null) {
-      await widget.client.from('employees').insert(values);
+      final created = await widget.client
+          .from('employees')
+          .insert(values)
+          .select('id')
+          .single();
+      employeeId = created['id'] as String;
     } else {
+      employeeId = employee['id'] as String;
       await widget.client
           .from('employees')
-          .update(values)
-          .eq('id', employee['id'] as String);
+          .update({...values, 'invitation_status': 'not_invited'})
+          .eq('id', employeeId);
+    }
+    if (email.trim().isNotEmpty && !_employeeHasLogin(employeeId)) {
+      final sent = await _sendPassengerInvitation(
+        employeeId: employeeId,
+        companyId: companyId,
+        email: email.trim().toLowerCase(),
+        fullName: fullName.trim(),
+      );
+      if (!sent) {
+        _showError(
+          'El pasajero quedó guardado, pero no se pudo enviar la invitación. Puedes reenviarla desde su ficha.',
+        );
+      }
     }
     await _loadData();
+  }
+
+  Future<bool> _sendPassengerInvitation({
+    required String employeeId,
+    required String companyId,
+    required String email,
+    required String fullName,
+  }) async {
+    try {
+      final response = await widget.client.functions.invoke(
+        'admin-users',
+        body: {
+          'action': 'invite',
+          'email': email,
+          'full_name': fullName,
+          'company_id': companyId,
+          'role': 'employee',
+          'employee_id': employeeId,
+        },
+      );
+      if (response.data is Map && (response.data as Map)['error'] != null) {
+        throw FormatException('${(response.data as Map)['error']}');
+      }
+      return true;
+    } on FunctionException catch (error) {
+      await widget.client
+          .from('employees')
+          .update({'invitation_status': 'failed'})
+          .eq('id', employeeId);
+      _showError('Invitación no enviada: ${error.toString()}');
+      return false;
+    } on FormatException catch (error) {
+      await widget.client
+          .from('employees')
+          .update({'invitation_status': 'failed'})
+          .eq('id', employeeId);
+      _showError('Invitación no enviada: ${error.message}');
+      return false;
+    }
+  }
+
+  Future<void> _inviteExistingPassenger(Map<String, dynamic> passenger) async {
+    final id = passenger['id'] as String;
+    final email = passenger['email'] as String?;
+    if (_employeeHasLogin(id)) {
+      _showError('Este pasajero ya tiene una cuenta vinculada.');
+      return;
+    }
+    if (email == null || email.trim().isEmpty) {
+      _showError(
+        'Agrega un correo electrónico al pasajero antes de invitarlo.',
+      );
+      return;
+    }
+    final sent = await _sendPassengerInvitation(
+      employeeId: id,
+      companyId: passenger['company_id'] as String,
+      email: email,
+      fullName: passenger['full_name'] as String,
+    );
+    if (sent) {
+      _showError('Invitación enviada a $email.');
+      await _loadData();
+    }
+  }
+
+  Future<String> _importPassengers(
+    String companyId,
+    List<PassengerImportEntry> rows,
+  ) async {
+    var created = 0;
+    var invited = 0;
+    var failedInvitations = 0;
+    final errors = <String>[];
+    for (var start = 0; start < rows.length; start += 8) {
+      final batch = rows.skip(start).take(8);
+      await Future.wait(
+        batch.map((row) async {
+          try {
+            final values = row.toInsert(companyId);
+            final passenger = await widget.client
+                .from('employees')
+                .insert(values)
+                .select('id')
+                .single();
+            created++;
+            if (row.email != null) {
+              final sent = await _sendPassengerInvitation(
+                employeeId: passenger['id'] as String,
+                companyId: companyId,
+                email: row.email!,
+                fullName: row.fullName,
+              );
+              if (sent) {
+                invited++;
+              } else {
+                failedInvitations++;
+              }
+            }
+          } on PostgrestException catch (error) {
+            errors.add('Fila ${row.rowNumber}: ${error.message}');
+          } catch (error) {
+            errors.add('Fila ${row.rowNumber}: $error');
+          }
+        }),
+      );
+    }
+    await _loadData();
+    final summary = StringBuffer(
+      '$created pasajeros creados; $invited invitaciones enviadas; '
+      '$failedInvitations invitaciones fallidas.',
+    );
+    if (errors.isNotEmpty) {
+      summary.write(' ${errors.length} filas no se pudieron guardar.');
+      for (final error in errors.take(3)) {
+        summary.write('\n$error');
+      }
+      if (errors.length > 3) summary.write('\nY ${errors.length - 3} más.');
+    }
+    return summary.toString();
+  }
+
+  Future<void> _showPassengerImport() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => PassengerImportDialog(
+        companies: _companies,
+        passengers: _employees,
+        onImport: _importPassengers,
+      ),
+    );
   }
 
   bool _employeeHasLogin(String employeeId) {
@@ -220,8 +383,20 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         companies: _companies,
         canChangeCompany:
             employee == null || !_employeeHasLogin(employee['id'] as String),
-        onSave: (companyId, number, name, isActive) =>
-            _saveEmployee(employee, companyId, number, name, isActive),
+        canChangeEmail:
+            employee == null || !_employeeHasLogin(employee['id'] as String),
+        onSave:
+            (companyId, number, identification, phone, email, name, isActive) =>
+                _saveEmployee(
+                  employee,
+                  companyId,
+                  number,
+                  identification,
+                  phone,
+                  email,
+                  name,
+                  isActive,
+                ),
       ),
     );
   }
@@ -229,13 +404,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Future<void> _showEmployeeQr(Map<String, dynamic> employee) async {
     final token = employee['qr_token'] as String?;
     if (token == null || token.isEmpty) {
-      _showError('Este empleado todavía no tiene un QR asignado.');
+      _showError('Este pasajero todavía no tiene un QR asignado.');
       return;
     }
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('QR del empleado'),
+        title: const Text('QR del pasajero'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -259,7 +434,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 border: Border.all(color: AppColors.border),
               ),
               child: QrImageView(
-                data: 'transporter-employee:$token',
+                data: 'transporter-passenger:$token',
                 size: 220,
                 backgroundColor: Colors.white,
                 errorCorrectionLevel: QrErrorCorrectLevel.M,
@@ -267,7 +442,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             const Text(
-              'Este código solo contiene un identificador aleatorio. '
+              'El QR identifica al pasajero y su empresa sin exponer sus datos personales. '
               'No lo compartas públicamente.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.mutedText),
@@ -296,9 +471,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       await _loadData();
     } on PostgrestException catch (error) {
       final message = error.code == '23505'
-          ? 'No se puede activar: ya existe un empleado activo con ese código en la empresa.'
+          ? 'No se puede activar: ya existe un pasajero con ese código en la empresa.'
           : error.message;
-      _showError('No se pudo actualizar el empleado: $message');
+      _showError('No se pudo actualizar el pasajero: $message');
     }
   }
 
@@ -516,15 +691,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const AppSectionHeader(
-                  title: 'Directorio de empleados',
-                  description: 'Busca y administra empleados de las empresas.',
+                  title: 'Pasajeros',
+                  description:
+                      'Agrega pasajeros, importa Excel y administra su QR.',
                 ),
                 const SizedBox(height: AppSpacing.lg),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _showPassengerImport,
+                      icon: const Icon(Icons.upload_file_outlined),
+                      label: const Text('Importar Excel'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 TextField(
                   controller: _employeeSearchController,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    labelText: 'Buscar por código, nombre o empresa',
+                    labelText: 'Buscar pasajero por nombre, código o empresa',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _employeeSearchController.text.isEmpty
                         ? null
@@ -605,8 +793,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 ? Center(
                     child: Text(
                       _employees.isEmpty
-                          ? 'Todavía no hay empleados.'
-                          : 'No hay empleados que coincidan con los filtros.',
+                          ? 'Todavía no hay pasajeros.'
+                          : 'No hay pasajeros que coincidan con los filtros.',
                     ),
                   )
                 : ListView.builder(
@@ -621,28 +809,57 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ? 'Empresa no disponible'
                           : company.first['name'] as String;
                       final active = employee['is_active'] == true;
+                      final invitationStatus =
+                          employee['invitation_status'] as String? ??
+                          'not_invited';
+                      final email = employee['email'] as String?;
+                      final invitationLabel = invitationStatus == 'sent'
+                          ? 'Invitación enviada a $email'
+                          : _employeeHasLogin(employee['id'] as String)
+                          ? 'Cuenta activada'
+                          : invitationStatus == 'failed'
+                          ? 'Invitación fallida · revisar correo'
+                          : email == null || email.isEmpty
+                          ? 'Sin correo de invitación'
+                          : 'Listo para invitar';
                       return Card(
                         child: ListTile(
-                          leading: const Icon(Icons.badge_outlined),
+                          leading: const Icon(Icons.person_outline_rounded),
                           title: Text(employee['full_name'] as String),
                           subtitle: Text(
-                            'Código: ${employee['employee_number']} · '
-                            '$companyName · ${active ? 'Activo' : 'Inactivo'}',
+                            'Código: ${employee['employee_number']} · $companyName\n'
+                            '${employee['phone'] ?? 'Sin teléfono'} · $invitationLabel · '
+                            '${active ? 'Activo' : 'Inactivo'}',
                           ),
+                          isThreeLine: true,
                           trailing: Wrap(
+                            spacing: 0,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               IconButton(
                                 tooltip: active
-                                    ? 'Mostrar QR del empleado'
-                                    : 'Reactiva el empleado para usar su QR',
+                                    ? 'Mostrar QR del pasajero'
+                                    : 'Reactiva el pasajero para usar su QR',
                                 onPressed: active
                                     ? () => _showEmployeeQr(employee)
                                     : null,
                                 icon: const Icon(Icons.qr_code_2_rounded),
                               ),
+                              if (invitationStatus != 'sent' &&
+                                  !_employeeHasLogin(employee['id'] as String))
+                                IconButton(
+                                  tooltip: 'Enviar o reintentar invitación',
+                                  onPressed:
+                                      !active || email == null || email.isEmpty
+                                      ? null
+                                      : () =>
+                                            _inviteExistingPassenger(employee),
+                                  icon: const Icon(
+                                    Icons.mark_email_unread_outlined,
+                                  ),
+                                ),
                               IconButton(
-                                tooltip: 'Editar empleado',
+                                tooltip: 'Editar pasajero',
                                 onPressed: () => _showEmployeeDialog(employee),
                                 icon: const Icon(Icons.edit_outlined),
                               ),
@@ -665,7 +882,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             ? () => _showEmployeeDialog()
             : null,
         icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Agregar empleado'),
+        label: const Text('Nuevo pasajero'),
       ),
     );
   }
@@ -687,7 +904,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         ? null
         : DateTime.parse(_latestTrip!['occurred_at'] as String).toLocal();
     final employeeName = employee.isEmpty
-        ? 'Empleado no disponible'
+        ? 'Pasajero no disponible'
         : employee.first['full_name'] as String;
     final routeName = route.isEmpty
         ? 'Ruta no disponible'
@@ -724,7 +941,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   child: _dashboardMetric(
                     widget.isGlobalAdmin
                         ? 'Empresas activas'
-                        : 'Empleados activos',
+                        : 'Pasajeros activos',
                     widget.isGlobalAdmin ? activeCompanies : activeEmployees,
                     widget.isGlobalAdmin
                         ? Icons.business_outlined
@@ -734,6 +951,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               ],
             );
           },
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _selectedSection = 'employees'),
+              icon: const Icon(Icons.people_alt_outlined),
+              label: const Text('Administrar pasajeros'),
+            ),
+            FilledButton.icon(
+              onPressed: () => setState(() => _selectedSection = 'scan'),
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: const Text('Escanear QR'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _selectedSection = 'trips'),
+              icon: const Icon(Icons.route_outlined),
+              label: const Text('Ver traslados'),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         Card(
@@ -977,7 +1216,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       ),
     const _AdminDestination(
       id: 'employees',
-      label: 'Empleados',
+      label: 'Pasajeros',
       icon: Icons.badge_outlined,
     ),
     const _AdminDestination(
@@ -1181,6 +1420,46 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Expanded(child: _sectionBody()),
         ],
       ),
+      bottomNavigationBar: isWideLayout
+          ? null
+          : NavigationBar(
+              selectedIndex: switch (_selectedSection) {
+                'trips' => 1,
+                'scan' => 2,
+                'employees' => 3,
+                _ => 0,
+              },
+              onDestinationSelected: (index) => setState(() {
+                _selectedSection = switch (index) {
+                  1 => 'trips',
+                  2 => 'scan',
+                  3 => 'employees',
+                  _ => 'dashboard',
+                };
+              }),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.dashboard_outlined),
+                  selectedIcon: Icon(Icons.dashboard_rounded),
+                  label: 'Inicio',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.route_outlined),
+                  selectedIcon: Icon(Icons.route_rounded),
+                  label: 'Traslados',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.qr_code_scanner_outlined),
+                  selectedIcon: Icon(Icons.qr_code_scanner_rounded),
+                  label: 'Escanear',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.people_outline_rounded),
+                  selectedIcon: Icon(Icons.people_rounded),
+                  label: 'Pasajeros',
+                ),
+              ],
+            ),
     );
   }
 }
@@ -1650,7 +1929,7 @@ class _UserDialogState extends State<_UserDialog> {
                     value: 'admin',
                     child: Text('Administrador'),
                   ),
-                  DropdownMenuItem(value: 'employee', child: Text('Empleado')),
+                  DropdownMenuItem(value: 'employee', child: Text('Pasajero')),
                 ],
                 onChanged: (value) {
                   if (value != null) {
@@ -1670,7 +1949,7 @@ class _UserDialogState extends State<_UserDialog> {
                       )
                       ? _employeeId
                       : null,
-                  decoration: const InputDecoration(labelText: 'Empleado'),
+                  decoration: const InputDecoration(labelText: 'Pasajero'),
                   items: availableEmployees
                       .map(
                         (employee) => DropdownMenuItem(
@@ -1687,12 +1966,12 @@ class _UserDialogState extends State<_UserDialog> {
                       ? null
                       : (value) => setState(() => _employeeId = value),
                   validator: (value) =>
-                      value == null ? 'Selecciona un empleado activo' : null,
+                      value == null ? 'Selecciona un pasajero activo' : null,
                 ),
                 if (availableEmployees.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
-                    child: Text('No hay empleados activos en esta empresa.'),
+                    child: Text('No hay pasajeros activos en esta empresa.'),
                   ),
               ],
               if (!isInvite)
@@ -1755,15 +2034,20 @@ class _EmployeeDialog extends StatefulWidget {
     required this.employee,
     required this.companies,
     required this.canChangeCompany,
+    required this.canChangeEmail,
     required this.onSave,
   });
 
   final Map<String, dynamic>? employee;
   final List<Map<String, dynamic>> companies;
   final bool canChangeCompany;
+  final bool canChangeEmail;
   final Future<void> Function(
     String companyId,
     String employeeNumber,
+    String identificationNumber,
+    String phone,
+    String email,
     String fullName,
     bool isActive,
   )
@@ -1776,6 +2060,9 @@ class _EmployeeDialog extends StatefulWidget {
 class _EmployeeDialogState extends State<_EmployeeDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _numberController;
+  late final TextEditingController _identificationController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _emailController;
   late final TextEditingController _nameController;
   String? _companyId;
   late bool _isActive;
@@ -1787,6 +2074,15 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
     super.initState();
     _numberController = TextEditingController(
       text: widget.employee?['employee_number'] as String? ?? '',
+    );
+    _identificationController = TextEditingController(
+      text: widget.employee?['identification_number'] as String? ?? '',
+    );
+    _phoneController = TextEditingController(
+      text: widget.employee?['phone'] as String? ?? '',
+    );
+    _emailController = TextEditingController(
+      text: widget.employee?['email'] as String? ?? '',
     );
     _nameController = TextEditingController(
       text: widget.employee?['full_name'] as String? ?? '',
@@ -1809,12 +2105,29 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
   @override
   void dispose() {
     _numberController.dispose();
+    _identificationController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
     _nameController.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || _companyId == null) return;
+    final number = _numberController.text.trim();
+    final identification = _identificationController.text.trim();
+    if (number.isEmpty && identification.isEmpty) {
+      setState(
+        () => _error = 'Escribe el número de empleado o la identificación.',
+      );
+      return;
+    }
+    final email = _emailController.text.trim();
+    if (email.isNotEmpty &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      setState(() => _error = 'Escribe un correo electrónico válido.');
+      return;
+    }
     setState(() {
       _isSaving = true;
       _error = null;
@@ -1822,7 +2135,10 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
     try {
       await widget.onSave(
         _companyId!,
-        _numberController.text.trim(),
+        number.isEmpty ? identification : number,
+        identification,
+        _phoneController.text.trim(),
+        email,
         _nameController.text.trim(),
         _isActive,
       );
@@ -1831,9 +2147,9 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
       if (mounted) {
         setState(() {
           _error = error.code == '23505'
-              ? 'Ya existe un empleado activo con ese código en esta empresa.'
+              ? 'Ya existe un pasajero activo con ese código en esta empresa.'
               : error.code == '23503'
-              ? 'No se puede cambiar la empresa de un empleado con cuenta vinculada.'
+              ? 'No se puede cambiar la empresa de un pasajero con cuenta vinculada.'
               : error.message;
           _isSaving = false;
         });
@@ -1850,7 +2166,7 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
     );
     return AlertDialog(
       title: Text(
-        widget.employee == null ? 'Nuevo empleado' : 'Editar empleado',
+        widget.employee == null ? 'Nuevo pasajero' : 'Editar pasajero',
       ),
       content: Form(
         key: _formKey,
@@ -1879,28 +2195,51 @@ class _EmployeeDialogState extends State<_EmployeeDialog> {
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: Text(
-                    'La empresa no se puede cambiar mientras el empleado tenga una cuenta vinculada.',
+                    'La empresa no se puede cambiar mientras el pasajero tenga una cuenta vinculada.',
                   ),
                 ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _numberController,
-                decoration: const InputDecoration(labelText: 'Número o código'),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Escribe el número o código del empleado.'
-                    : null,
+                decoration: const InputDecoration(
+                  labelText: 'Número de empleado o código',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _identificationController,
+                decoration: const InputDecoration(
+                  labelText: 'Número de identificación',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Teléfono'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _emailController,
+                readOnly: !widget.canChangeEmail,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Correo electrónico para la invitación',
+                  helperText:
+                      'Si agregas un correo, enviaremos una invitación.',
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _nameController,
                 decoration: const InputDecoration(labelText: 'Nombre completo'),
                 validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Escribe el nombre del empleado.'
+                    ? 'Escribe el nombre del pasajero.'
                     : null,
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Empleado activo'),
+                title: const Text('Pasajero activo'),
                 value: _isActive,
                 onChanged: (value) => setState(() => _isActive = value),
               ),

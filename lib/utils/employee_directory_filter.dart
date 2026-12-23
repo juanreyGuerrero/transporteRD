@@ -18,6 +18,9 @@ List<Map<String, dynamic>> filterEmployees({
     final companyName = company.isEmpty ? '' : company.first['name'] as String;
     final searchable = [
       employee['employee_number'],
+      employee['identification_number'],
+      employee['phone'],
+      employee['email'],
       employee['full_name'],
       companyName,
     ].join(' ').toLowerCase();

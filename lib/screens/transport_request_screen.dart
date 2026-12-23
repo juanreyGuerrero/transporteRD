@@ -92,7 +92,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
           role != 'employee' ||
           employeeId == null) {
         _setLoadError(
-          'Esta pantalla es para empleados activos. '
+          'Esta pantalla es para pasajeros activos. '
           'Contacta al administrador si necesitas acceso.',
         );
         return;
@@ -106,7 +106,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
           .eq('is_active', true)
           .maybeSingle();
       if (employee == null) {
-        _setLoadError('El perfil no está vinculado a un empleado activo.');
+        _setLoadError('El perfil no está vinculado a un pasajero activo.');
         return;
       }
 
@@ -343,7 +343,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                   children: [
                     _FormSection(
                       icon: Icons.badge_outlined,
-                      title: 'Empleado validado',
+                      title: 'Pasajero validado',
                       subtitle: 'Este traslado se registrará a tu nombre.',
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -351,7 +351,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                           AppMessageBanner(
                             tone: AppMessageTone.success,
                             message:
-                                '${_employeeName ?? 'Empleado'} · '
+                                '${_employeeName ?? 'Pasajero'} · '
                                 'N.º ${_employeeNumber ?? ''}',
                             icon: Icons.verified_rounded,
                           ),
@@ -507,7 +507,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Se registrará con el empleado y la empresa vinculados a tu perfil.',
+                'Se registrará con el pasajero y la empresa vinculados a tu perfil.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.mutedText, fontSize: 12),
               ),
