@@ -62,7 +62,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     try {
       final companies = await widget.client
           .from('companies')
-          .select('id, name, request_cutoff_time, is_active')
+          .select('id, name, request_cutoff_time, is_active, archived_at')
+          .isFilter('archived_at', null)
           .order('name');
       final routes = await widget.client
           .from('routes')
@@ -73,8 +74,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           .select(
             'id, company_id, employee_number, identification_number, phone, '
             'email, invitation_status, invitation_sent_at, full_name, '
-            'is_active, qr_token',
+            'is_active, qr_token, archived_at',
           )
+          .isFilter('archived_at', null)
           .order('full_name');
       final dayRange = dashboardDayRange(DateTime.now());
       final tripsToday = await widget.client
@@ -135,8 +137,22 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.errorText,
+      ),
+    );
+  }
+
+  void _showNotice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.green,
+      ),
+    );
   }
 
   Future<void> _saveCompany(
@@ -536,6 +552,135 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     }
   }
 
+  int get _activeOperatorCount => _users.where((user) {
+    final profile = user['profile'];
+    return profile is Map &&
+        profile['role'] == 'operator' &&
+        profile['is_active'] == true;
+  }).length;
+
+  Future<bool> _archiveEntity({
+    required String kind,
+    required String id,
+    required String name,
+  }) async {
+    final label = switch (kind) {
+      'company' => 'empresa',
+      'passenger' => 'pasajero',
+      _ => 'usuario',
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Eliminar $label'),
+        content: Text(
+          'Se desactivará “$name” y dejará de estar disponible. '
+          'Se conservará el historial de traslados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return false;
+    try {
+      final response = await widget.client.functions.invoke(
+        'admin-users',
+        body: {'action': 'archive', 'kind': kind, 'id': id},
+      );
+      if (response.data is Map && (response.data as Map)['error'] != null) {
+        throw FormatException('${(response.data as Map)['error']}');
+      }
+      if (mounted) {
+        final notice = switch (kind) {
+          'company' => 'Empresa eliminada. El historial se conservó.',
+          'passenger' => 'Pasajero eliminado. El historial se conservó.',
+          _ => 'Usuario eliminado. El historial se conservó.',
+        };
+        _showNotice(notice);
+      }
+      return true;
+    } on FunctionException catch (error) {
+      _showError('No se pudo eliminar: ${error.toString()}');
+      return false;
+    } on FormatException catch (error) {
+      _showError('No se pudo eliminar: ${error.message}');
+      return false;
+    }
+  }
+
+  Widget _swipeToArchive({
+    required String kind,
+    required String id,
+    required String name,
+    required Widget child,
+  }) => Dismissible(
+    key: ValueKey('$kind-$id'),
+    direction: DismissDirection.endToStart,
+    confirmDismiss: (_) async {
+      return _archiveEntity(kind: kind, id: id, name: name);
+    },
+    onDismissed: (_) {
+      setState(() {
+        if (kind == 'company') {
+          _companies.removeWhere((company) => company['id'] == id);
+          final passengerIds = _employees
+              .where((employee) => employee['company_id'] == id)
+              .map((employee) => employee['id'])
+              .toSet();
+          _employees.removeWhere((employee) => employee['company_id'] == id);
+          _users.removeWhere((user) {
+            final profile = user['profile'];
+            return profile is Map &&
+                (profile['company_id'] == id ||
+                    passengerIds.contains(profile['employee_id']));
+          });
+        } else if (kind == 'passenger') {
+          _employees.removeWhere((employee) => employee['id'] == id);
+          _users.removeWhere((user) {
+            final profile = user['profile'];
+            return profile is Map && profile['employee_id'] == id;
+          });
+        } else {
+          final user = _users.cast<Map<String, dynamic>?>().firstWhere(
+            (user) => user?['id'] == id,
+            orElse: () => null,
+          );
+          final profile = user?['profile'];
+          final employeeId = profile is Map ? profile['employee_id'] : null;
+          _users.removeWhere((user) {
+            final linked = user['profile'];
+            return user['id'] == id ||
+                (employeeId is String &&
+                    linked is Map &&
+                    linked['employee_id'] == employeeId);
+          });
+          if (employeeId is String) {
+            _employees.removeWhere((employee) => employee['id'] == employeeId);
+          }
+        }
+      });
+    },
+    background: Container(
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 20),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: const Color(0xFFC0392B),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: const Icon(Icons.delete_outline, color: Colors.white),
+    ),
+    child: child,
+  );
+
   Future<void> _setRouteActive(
     Map<String, dynamic> route,
     bool isActive,
@@ -639,7 +784,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     itemBuilder: (context, index) {
                       final company = _companies[index];
                       final active = company['is_active'] == true;
-                      return Card(
+                      final row = Card(
                         child: ListTile(
                           leading: const CircleAvatar(
                             child: Icon(Icons.business_outlined),
@@ -666,6 +811,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             ],
                           ),
                         ),
+                      );
+                      if (!active) return row;
+                      return _swipeToArchive(
+                        kind: 'company',
+                        id: company['id'] as String,
+                        name: company['name'] as String,
+                        child: row,
                       );
                     },
                   ),
@@ -822,53 +974,77 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           : email == null || email.isEmpty
                           ? 'Sin correo de invitación'
                           : 'Listo para invitar';
-                      return Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.person_outline_rounded),
-                          title: Text(employee['full_name'] as String),
-                          subtitle: Text(
-                            'Código: ${employee['employee_number']} · $companyName\n'
-                            '${employee['phone'] ?? 'Sin teléfono'} · $invitationLabel · '
-                            '${active ? 'Activo' : 'Inactivo'}',
+                      if (!active) {
+                        return Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.person_outline_rounded),
+                            title: Text(employee['full_name'] as String),
+                            subtitle: Text(
+                              'Código: ${employee['employee_number']} · '
+                              '$companyName · Inactivo',
+                            ),
                           ),
-                          isThreeLine: true,
-                          trailing: Wrap(
-                            spacing: 0,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              IconButton(
-                                tooltip: active
-                                    ? 'Mostrar QR del pasajero'
-                                    : 'Reactiva el pasajero para usar su QR',
-                                onPressed: active
-                                    ? () => _showEmployeeQr(employee)
-                                    : null,
-                                icon: const Icon(Icons.qr_code_2_rounded),
-                              ),
-                              if (invitationStatus != 'sent' &&
-                                  !_employeeHasLogin(employee['id'] as String))
+                        );
+                      }
+                      return _swipeToArchive(
+                        kind: 'passenger',
+                        id: employee['id'] as String,
+                        name: employee['full_name'] as String,
+                        child: Card(
+                          child: ListTile(
+                            leading:
+                                const Icon(Icons.person_outline_rounded),
+                            title: Text(employee['full_name'] as String),
+                            subtitle: Text(
+                              'Código: ${employee['employee_number']} · '
+                              '$companyName\n'
+                              '${employee['phone'] ?? 'Sin teléfono'} · '
+                              '$invitationLabel · '
+                              '${active ? 'Activo' : 'Inactivo'}',
+                            ),
+                            isThreeLine: true,
+                            trailing: Wrap(
+                              spacing: 0,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
                                 IconButton(
-                                  tooltip: 'Enviar o reintentar invitación',
-                                  onPressed:
-                                      !active || email == null || email.isEmpty
-                                      ? null
-                                      : () =>
-                                            _inviteExistingPassenger(employee),
-                                  icon: const Icon(
-                                    Icons.mark_email_unread_outlined,
-                                  ),
+                                  tooltip: active
+                                      ? 'Mostrar QR del pasajero'
+                                      : 'Reactiva el pasajero para usar su QR',
+                                  onPressed: active
+                                      ? () => _showEmployeeQr(employee)
+                                      : null,
+                                  icon: const Icon(Icons.qr_code_2_rounded),
                                 ),
-                              IconButton(
-                                tooltip: 'Editar pasajero',
-                                onPressed: () => _showEmployeeDialog(employee),
-                                icon: const Icon(Icons.edit_outlined),
-                              ),
-                              Switch(
-                                value: active,
-                                onChanged: (value) =>
-                                    _setEmployeeActive(employee, value),
-                              ),
-                            ],
+                                if (invitationStatus != 'sent' &&
+                                    !_employeeHasLogin(employee['id'] as String))
+                                  IconButton(
+                                    tooltip:
+                                        'Enviar o reintentar invitación',
+                                    onPressed:
+                                        !active ||
+                                            email == null ||
+                                            email.isEmpty
+                                        ? null
+                                        : () =>
+                                              _inviteExistingPassenger(employee),
+                                    icon: const Icon(
+                                      Icons.mark_email_unread_outlined,
+                                    ),
+                                  ),
+                                IconButton(
+                                  tooltip: 'Editar pasajero',
+                                  onPressed: () =>
+                                      _showEmployeeDialog(employee),
+                                  icon: const Icon(Icons.edit_outlined),
+                                ),
+                                Switch(
+                                  value: active,
+                                  onChanged: (value) =>
+                                      _setEmployeeActive(employee, value),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -919,6 +1095,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               'Traslados de hoy según la hora local de este dispositivo.',
         ),
         const SizedBox(height: 16),
+        _dashboardMetric(
+          'Operadores activos',
+          _activeOperatorCount,
+          Icons.support_agent_outlined,
+        ),
+        const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
             final metricWidth = constraints.maxWidth < 520
@@ -1044,7 +1226,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             ),
             child: AppSectionHeader(
               title: 'Usuarios y permisos',
-              description: 'Invita y administra el acceso al sistema.',
+              description:
+                  'Consulta administradores y operadores, e invita usuarios.',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Chip(
+                avatar: const Icon(Icons.support_agent_outlined, size: 18),
+                label: Text('Operadores activos: $_activeOperatorCount'),
+              ),
             ),
           ),
           Expanded(
@@ -1064,6 +1257,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ? null
                           : Map<String, dynamic>.from(user['profile'] as Map);
                       final role = profile?['role'] as String?;
+                      final roleLabel = switch (role) {
+                        'operator' => 'Operador',
+                        'admin' => 'Administrador',
+                        'global_admin' => 'Administrador global',
+                        'employee' => 'Pasajero',
+                        _ => 'Sin perfil',
+                      };
                       final globalAdmin = role == 'global_admin';
                       final isCurrentUser = user['id'] == currentUserId;
                       final canEdit = !globalAdmin && !isCurrentUser;
@@ -1076,7 +1276,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       final email = user['email'] as String? ?? 'Sin correo';
                       final fullName = profile?['full_name'] as String?;
                       final active = profile?['is_active'] == true;
-                      return Card(
+                      final canArchive = profile != null &&
+                          !globalAdmin &&
+                          !isCurrentUser &&
+                          (role != 'admin' || widget.isGlobalAdmin) &&
+                          active;
+                      final row = Card(
                         child: ListTile(
                           leading: CircleAvatar(
                             child: Icon(
@@ -1089,7 +1294,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             fullName?.isNotEmpty == true ? fullName! : email,
                           ),
                           subtitle: Text(
-                            '$email\n${role ?? 'Sin perfil'} · $companyName'
+                            '$email\n$roleLabel · $companyName'
                             '${profile == null
                                 ? ''
                                 : active
@@ -1108,6 +1313,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ),
                         ),
                       );
+                      return canArchive
+                          ? _swipeToArchive(
+                              kind: 'user',
+                              id: user['id'] as String,
+                              name: fullName?.isNotEmpty == true
+                                  ? fullName!
+                                  : email,
+                              child: row,
+                            )
+                          : row;
                     },
                   ),
           ),

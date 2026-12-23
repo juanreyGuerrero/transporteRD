@@ -119,13 +119,43 @@ class _AuthenticatedHome extends StatefulWidget {
   State<_AuthenticatedHome> createState() => _AuthenticatedHomeState();
 }
 
-class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
-  late final Future<String?> _roleFuture;
+class _AuthenticatedHomeState extends State<_AuthenticatedHome>
+    with WidgetsBindingObserver {
+  String? _role;
+  var _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _roleFuture = _loadRole();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshRole());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshRole(keepCurrentOnError: true));
+    }
+  }
+
+  Future<void> _refreshRole({bool keepCurrentOnError = false}) async {
+    try {
+      final role = await _loadRole();
+      if (!mounted) return;
+      setState(() {
+        _role = role;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || keepCurrentOnError) return;
+      setState(() => _isLoading = false);
+    }
   }
 
   Future<String?> _loadRole() async {
@@ -133,57 +163,52 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
     if (user == null) return null;
     final profile = await widget.client
         .from('profiles')
-        .select('role, is_active')
+        .select('role, is_active, archived_at')
         .eq('id', user.id)
         .maybeSingle();
-    if (profile?['is_active'] != true) return null;
+    if (profile?['is_active'] != true || profile?['archived_at'] != null) {
+      return null;
+    }
     return profile?['role'] as String?;
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<String?>(
-      future: _roleFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (snapshot.data == 'global_admin') {
-          return AdminPanelScreen(client: widget.client);
-        }
-        if (snapshot.data == 'admin') {
-          return AdminPanelScreen(client: widget.client, isGlobalAdmin: false);
-        }
-        if (snapshot.data == 'operator') {
-          return TripHistoryScreen(client: widget.client);
-        }
-        if (snapshot.data == 'employee') {
-          return EmployeeHomeScreen(client: widget.client);
-        }
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Acceso no disponible'),
-            actions: [
-              IconButton(
-                tooltip: 'Cerrar sesión',
-                onPressed: () => widget.client.auth.signOut(),
-                icon: const Icon(Icons.logout),
-              ),
-            ],
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_role == 'global_admin') {
+      return AdminPanelScreen(client: widget.client);
+    }
+    if (_role == 'admin') {
+      return AdminPanelScreen(client: widget.client, isGlobalAdmin: false);
+    }
+    if (_role == 'operator') {
+      return TripHistoryScreen(client: widget.client);
+    }
+    if (_role == 'employee') {
+      return EmployeeHomeScreen(client: widget.client);
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Acceso no disponible'),
+        actions: [
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            onPressed: () => widget.client.auth.signOut(),
+            icon: const Icon(Icons.logout),
           ),
-          body: const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Tu cuenta no tiene un perfil activo. Contacta al administrador.',
-                textAlign: TextAlign.center,
-              ),
-            ),
+        ],
+      ),
+      body: const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Tu cuenta no tiene un perfil activo. Contacta al administrador.',
+            textAlign: TextAlign.center,
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

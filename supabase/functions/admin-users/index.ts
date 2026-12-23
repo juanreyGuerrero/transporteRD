@@ -94,53 +94,74 @@ Deno.serve(async (request: Request) => {
   const action = payload.action;
 
   if (action === "list") {
-    let page = 1;
-    const authUsers: Array<{ id: string; email?: string }> = [];
-    while (page <= 100) {
-      const { data, error } = await adminClient.auth.admin.listUsers({
-        page,
-        perPage: 100,
-      });
-      if (error) {
-        return respond({ error: error.message }, 500);
-      }
-      authUsers.push(...data.users);
-      if (data.users.length < 100) break;
-      page += 1;
+    const { data, error } = await adminClient.rpc("list_admin_directory", {
+      p_company_id: isGlobalAdmin ? null : actorCompanyId,
+    });
+    if (error) {
+      return respond({ error: error.message }, 500);
+    }
+    return respond({ users: data ?? [] });
+  }
+
+  if (action === "archive") {
+    const kind = payload.kind;
+    const id = typeof payload.id === "string" ? payload.id : "";
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+        .test(id) ||
+      (kind !== "company" && kind !== "passenger" && kind !== "user")
+    ) {
+      return respond({ error: "Invalid archive request." }, 400);
     }
 
-    const ids = authUsers.map((user) => user.id);
-    let profiles: Array<Record<string, unknown>> = [];
-    if (ids.length > 0) {
-      const { data, error } = await adminClient
+    if (kind === "company") {
+      if (!isGlobalAdmin) {
+        return respond({ error: "Only a global administrator can archive companies." }, 403);
+      }
+    } else if (kind === "passenger") {
+      const { data: passenger, error: passengerError } = await adminClient
+        .from("employees")
+        .select("id, company_id")
+        .eq("id", id)
+        .is("archived_at", null)
+        .maybeSingle();
+      if (passengerError) return respond({ error: passengerError.message }, 500);
+      if (!passenger) return respond({ error: "Passenger not found." }, 404);
+      if (!isGlobalAdmin && passenger.company_id !== actorCompanyId) {
+        return respond({ error: "You can only manage passengers in your company." }, 403);
+      }
+    } else {
+      if (id === userData.user.id) {
+        return respond({ error: "You cannot archive your own account." }, 403);
+      }
+      const { data: target, error: targetError } = await adminClient
         .from("profiles")
-        .select("id, company_id, employee_id, role, full_name, is_active")
-        .in("id", ids);
-      if (error) {
-        return respond({ error: error.message }, 500);
+        .select("role, company_id")
+        .eq("id", id)
+        .is("archived_at", null)
+        .maybeSingle();
+      if (targetError) return respond({ error: targetError.message }, 500);
+      if (!target) return respond({ error: "User not found." }, 404);
+      if (target.role === "global_admin") {
+        return respond({ error: "Global administrators cannot be archived here." }, 403);
       }
-      profiles = data ?? [];
+      if (!isGlobalAdmin && target.company_id !== actorCompanyId) {
+        return respond({ error: "You can only manage users in your company." }, 403);
+      }
+      if (!isGlobalAdmin && target.role === "admin") {
+        return respond({ error: "Only a global administrator can archive administrators." }, 403);
+      }
     }
 
-    if (!isGlobalAdmin) {
-      profiles = profiles.filter(
-        (profile) => profile.company_id === actorCompanyId,
-      );
+    const { error } = await adminClient.rpc("archive_admin_record", {
+      p_kind: kind,
+      p_id: id,
+    });
+    if (error) {
+      const status = error.code === "P0002" ? 404 : 400;
+      return respond({ error: error.message }, status);
     }
-    const profilesById = new Map<string, Record<string, unknown>>();
-    for (const profile of profiles) {
-      if (typeof profile.id === "string") {
-        profilesById.set(profile.id, profile);
-      }
-    }
-    const users = authUsers
-      .filter((user) => isGlobalAdmin || profilesById.has(user.id))
-      .map((user) => ({
-        id: user.id,
-        email: user.email,
-        profile: profilesById.get(user.id) ?? null,
-      }));
-    return respond({ users });
+    return respond({ ok: true });
   }
 
   if (action === "invite") {
@@ -314,11 +335,14 @@ Deno.serve(async (request: Request) => {
 
     const { data: targetProfile, error: targetError } = await adminClient
       .from("profiles")
-      .select("role, company_id")
+      .select("role, company_id, archived_at")
       .eq("id", userId)
       .maybeSingle();
     if (targetError) {
       return respond({ error: targetError.message }, 500);
+    }
+    if (targetProfile?.archived_at != null) {
+      return respond({ error: "Archived users cannot be modified." }, 409);
     }
     if (targetProfile?.role === "global_admin") {
       return respond({ error: "Global administrator profiles cannot be changed here." }, 403);
