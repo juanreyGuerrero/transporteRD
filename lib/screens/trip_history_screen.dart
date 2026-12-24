@@ -905,7 +905,10 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: ExpansionTile(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExpansionTile(
         key: ValueKey('trip-${trip['id']}'),
         leading: CircleAvatar(
           backgroundColor: AppColors.raisedSurface,
@@ -1000,17 +1003,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
               Icons.person_off_outlined,
               'Anulado por ${_text(voider?['full_name']).isEmpty ? 'usuario' : _text(voider?['full_name'])}',
             ),
-          ] else if (_role == 'employee') ...[
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: () => _reportTrip(trip),
-                icon: const Icon(Icons.report_problem_outlined),
-                label: const Text('Reportar un problema'),
-              ),
-            ),
-          ] else ...[
+          ] else if (_role != 'employee') ...[
             const SizedBox(height: AppSpacing.sm),
             Align(
               alignment: Alignment.centerRight,
@@ -1021,6 +1014,25 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
               ),
             ),
           ],
+        ],
+          ),
+          if (_role == 'employee' && !voided)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: () => _reportTrip(trip),
+                  icon: const Icon(Icons.report_problem_outlined),
+                  label: const Text('Reportar un problema'),
+                ),
+              ),
+            ),
         ],
       ),
     );
