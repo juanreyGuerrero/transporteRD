@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/password_recovery_link.dart';
@@ -18,7 +19,17 @@ Future<void> main() async {
     url: 'https://zchwbpewtjjdqnexghlh.supabase.co',
     publishableKey: 'sb_publishable_prSvOlLXfWLkR-etUEwz5g_VjyrRqzd',
   );
-  final user = Supabase.instance.client.auth.currentUser;
+  final client = Supabase.instance.client;
+  final preferences = await SharedPreferences.getInstance();
+  final keepSession = preferences.getBool('keep_signed_in') ?? true;
+  final passwordLink = isPasswordSetupLink(
+    initialUri,
+    hasPendingPasswordSetup: true,
+  );
+  if (!keepSession && client.auth.currentSession != null && !passwordLink) {
+    await client.auth.signOut();
+  }
+  final user = client.auth.currentUser;
   final hasPendingPasswordSetup =
       user != null &&
       user.userMetadata?['password_setup_completed'] != true &&

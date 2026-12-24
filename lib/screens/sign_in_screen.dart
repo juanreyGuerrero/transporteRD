@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_theme.dart';
@@ -19,8 +20,28 @@ class _SignInScreenState extends State<SignInScreen> {
   final _passwordController = TextEditingController();
   bool _isSubmitting = false;
   bool _isPasswordVisible = false;
+  bool _keepSignedIn = true;
   String? _errorMessage;
   String? _successMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadKeepSignedIn();
+  }
+
+  Future<void> _loadKeepSignedIn() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(
+      () => _keepSignedIn = preferences.getBool('keep_signed_in') ?? true,
+    );
+  }
+
+  Future<void> _saveKeepSignedIn() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('keep_signed_in', _keepSignedIn);
+  }
 
   @override
   void dispose() {
@@ -39,6 +60,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
 
     try {
+      await _saveKeepSignedIn();
       await widget.client.auth.signInWithPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text,
@@ -74,6 +96,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
 
     try {
+      await _saveKeepSignedIn();
       await widget.client.auth.signInWithOtp(
         email: email,
         emailRedirectTo: _emailRedirectTo,
@@ -169,20 +192,13 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                   const SizedBox(height: 42),
                   Text(
-                    'Qué bueno tenerte\nde vuelta',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    'Qué bueno verte',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: AppColors.navy,
                       fontWeight: FontWeight.w800,
-                      height: 1.12,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Accede para organizar tus traslados de forma sencilla.',
-                    style: Theme.of(context).textTheme.bodyLarge
-                        ?.copyWith(color: AppColors.mutedText, height: 1.45),
-                  ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                   AppSurfaceCard(
                     padding: const EdgeInsets.all(AppSpacing.xl),
                     child: Form(
@@ -248,6 +264,21 @@ class _SignInScreenState extends State<SignInScreen> {
                             },
                             onFieldSubmitted: (_) =>
                                 _isSubmitting ? null : _signIn(),
+                          ),
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            value: _keepSignedIn,
+                            onChanged: _isSubmitting
+                                ? null
+                                : (value) async {
+                                    setState(
+                                      () => _keepSignedIn = value ?? false,
+                                    );
+                                    await _saveKeepSignedIn();
+                                  },
+                            title: const Text('Mantener sesión iniciada'),
                           ),
                           Align(
                             alignment: Alignment.centerRight,
