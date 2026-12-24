@@ -318,12 +318,6 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppSectionHeader(
-                title: 'Registrar traslado',
-                description:
-                    'Confirma tus datos y completa la información del viaje.',
-              ),
-              const SizedBox(height: AppSpacing.xl),
               Form(
                 key: _formKey,
                 child: Column(
