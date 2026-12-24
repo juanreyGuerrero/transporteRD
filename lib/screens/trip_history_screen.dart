@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 import 'qr_check_in_screen.dart';
+import 'support_screen.dart';
 
 class TripHistoryScreen extends StatefulWidget {
   const TripHistoryScreen({
@@ -397,6 +398,15 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                     },
                   ),
                   _operatorMenuItem(
+                    icon: Icons.support_agent_outlined,
+                    label: 'Reportes de pasajeros',
+                    selected: _operatorPage == 'support',
+                    onTap: () {
+                      Navigator.pop(context);
+                      setState(() => _operatorPage = 'support');
+                    },
+                  ),
+                  _operatorMenuItem(
                     icon: Icons.qr_code_scanner_rounded,
                     label: 'Escanear QR',
                     onTap: () {
@@ -464,6 +474,8 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                     ? 'Mi historial'
                     : _role == 'operator' && _operatorPage == 'passengers'
                     ? 'Pasajeros'
+                    : _role == 'operator' && _operatorPage == 'support'
+                    ? 'Reportes de pasajeros'
                     : 'Traslados',
               ),
               actions: _role == 'operator'
@@ -519,6 +531,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 
     if (_role == 'operator' && _operatorPage == 'passengers') {
       return _operatorPassengersBody();
+    }
+    if (_role == 'operator' && _operatorPage == 'support') {
+      return SupportCenterScreen(client: widget.client, operatorMode: true);
     }
 
     return RefreshIndicator(

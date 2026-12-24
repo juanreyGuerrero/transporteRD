@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_theme.dart';
+import 'support_screen.dart';
 import 'transport_request_screen.dart';
 import 'trip_history_screen.dart';
 
@@ -17,6 +18,7 @@ class EmployeeHomeScreen extends StatefulWidget {
 class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
   int _selectedIndex = 0;
   bool _hasOpenedHistory = false;
+  bool _hasOpenedSupport = false;
   String? _passengerName;
   String? _passengerId;
 
@@ -78,7 +80,11 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
       drawer: _passengerDrawer(),
       appBar: AppBar(
         title: Text(
-          _selectedIndex == 0 ? 'Registrar traslado' : 'Mi historial',
+          _selectedIndex == 0
+              ? 'Registrar traslado'
+              : _selectedIndex == 1
+              ? 'Mi historial'
+              : 'Soporte',
         ),
       ),
       body: IndexedStack(
@@ -91,6 +97,10 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
               showAppBar: false,
               allowEmployeeHistory: true,
             )
+          else
+            const SizedBox.shrink(),
+          if (_hasOpenedSupport)
+            SupportCenterScreen(client: widget.client)
           else
             const SizedBox.shrink(),
         ],
@@ -154,6 +164,12 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                     selected: _selectedIndex == 1,
                     onTap: () => _selectPassengerPage(1),
                   ),
+                  _passengerMenuItem(
+                    icon: Icons.report_problem_outlined,
+                    label: 'Reportar un problema',
+                    selected: _selectedIndex == 2,
+                    onTap: () => _selectPassengerPage(2),
+                  ),
                 ],
               ),
             ),
@@ -177,6 +193,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     setState(() {
       _selectedIndex = index;
       if (index == 1) _hasOpenedHistory = true;
+      if (index == 2) _hasOpenedSupport = true;
     });
   }
 
