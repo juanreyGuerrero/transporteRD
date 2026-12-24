@@ -39,6 +39,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   Map<String, Map<String, dynamic>> _routesById = {};
   Map<String, Map<String, dynamic>> _profilesById = {};
   String? _role;
+  String? _profileId;
+  String? _companyId;
+  String? _employeeId;
   String _operatorPage = 'passengers';
   String? _companyName;
   bool _isLoading = true;
@@ -73,10 +76,11 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     try {
       final profile = await widget.client
           .from('profiles')
-          .select('company_id, role, is_active')
+          .select('company_id, employee_id, role, is_active')
           .eq('id', user.id)
           .maybeSingle();
       final companyId = profile?['company_id'] as String?;
+      final employeeId = profile?['employee_id'] as String?;
       final role = profile?['role'] as String?;
       if (profile == null ||
           profile['is_active'] != true ||
@@ -127,6 +131,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       if (!mounted) return;
       setState(() {
         _role = role;
+        _profileId = user.id;
+        _companyId = companyId;
+        _employeeId = employeeId;
         _companyName = company?['name'] as String?;
         _trips = trips;
         _employeesById = _indexById(employeeRows);
@@ -152,6 +159,30 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       _loadError = message;
       _isLoading = false;
     });
+  }
+
+  Future<void> _reportTrip(Map<String, dynamic> trip) async {
+    final companyId = _companyId;
+    final employeeId = _employeeId;
+    final profileId = _profileId;
+    if (companyId == null || employeeId == null || profileId == null) return;
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => NewSupportCaseScreen(
+          client: widget.client,
+          trips: [trip],
+          companyId: companyId,
+          employeeId: employeeId,
+          profileId: profileId,
+          initialTripId: trip['id'] as String,
+        ),
+      ),
+    );
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reporte enviado al operador.')),
+      );
+    }
   }
 
   List<Map<String, dynamic>> get _filteredTrips {
@@ -969,7 +1000,17 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
               Icons.person_off_outlined,
               'Anulado por ${_text(voider?['full_name']).isEmpty ? 'usuario' : _text(voider?['full_name'])}',
             ),
-          ] else if (_role != 'employee') ...[
+          ] else if (_role == 'employee') ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: () => _reportTrip(trip),
+                icon: const Icon(Icons.report_problem_outlined),
+                label: const Text('Reportar un problema'),
+              ),
+            ),
+          ] else ...[
             const SizedBox(height: AppSpacing.sm),
             Align(
               alignment: Alignment.centerRight,

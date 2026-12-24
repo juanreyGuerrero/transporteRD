@@ -346,6 +346,7 @@ class NewSupportCaseScreen extends StatefulWidget {
     required this.companyId,
     required this.employeeId,
     required this.profileId,
+    this.initialTripId,
   });
 
   final SupabaseClient client;
@@ -353,6 +354,7 @@ class NewSupportCaseScreen extends StatefulWidget {
   final String companyId;
   final String employeeId;
   final String profileId;
+  final String? initialTripId;
 
   @override
   State<NewSupportCaseScreen> createState() => _NewSupportCaseScreenState();
@@ -364,6 +366,12 @@ class _NewSupportCaseScreenState extends State<NewSupportCaseScreen> {
   final _description = TextEditingController();
   String? _tripId;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tripId = widget.initialTripId;
+  }
 
   @override
   void dispose() {
