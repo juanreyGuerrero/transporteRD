@@ -24,10 +24,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
   List<Map<String, dynamic>> _routes = [];
   String? _profileId;
   String? _companyId;
-  String? _companyName;
   String? _employeeId;
-  String? _employeeName;
-  String? _employeeNumber;
   String? _selectedRouteId;
   String _tripType = 'Entrada';
   late DateTime _tripAt;
@@ -100,7 +97,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
 
       final employee = await widget.client
           .from('employees')
-          .select('id, employee_number, full_name')
+          .select('id')
           .eq('id', employeeId)
           .eq('company_id', companyId)
           .eq('is_active', true)
@@ -130,10 +127,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
       setState(() {
         _profileId = user.id;
         _companyId = companyId;
-        _companyName = company['name'] as String?;
         _employeeId = employeeId;
-        _employeeName = employee['full_name'] as String?;
-        _employeeNumber = employee['employee_number'] as String?;
         _routes = List<Map<String, dynamic>>.from(routeRows);
         _selectedRouteId = _routes.isEmpty
             ? null
@@ -324,149 +318,123 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                   children: [
                     AppSurfaceCard(
                       padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: AppColors.raisedSurface,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Icon(
-                              Icons.verified_user_outlined,
-                              color: AppColors.navy,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          _FormSection(
+                            icon: Icons.swap_horiz_rounded,
+                            title: 'Tipo de traslado',
+                            subtitle: 'Indica hacia dónde va tu viaje.',
+                            showCard: false,
+                            child: Row(
                               children: [
-                                Text(
-                                  _employeeName ?? 'Pasajero',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
+                                Expanded(
+                                  child: _TripTypeOption(
+                                    icon: Icons.login_rounded,
+                                    label: 'Entrada',
+                                    caption: 'Llegada',
+                                    isSelected: _tripType == 'Entrada',
+                                    onTap: () =>
+                                        setState(() => _tripType = 'Entrada'),
+                                  ),
                                 ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${_companyName ?? ''} · N.º ${_employeeNumber ?? '—'}',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: AppColors.mutedText),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _TripTypeOption(
+                                    icon: Icons.logout_rounded,
+                                    label: 'Salida',
+                                    caption: 'Regreso',
+                                    isSelected: _tripType == 'Salida',
+                                    onTap: () =>
+                                        setState(() => _tripType = 'Salida'),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            color: AppColors.green,
-                            size: 20,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const SizedBox(height: 14),
-                    _FormSection(
-                      icon: Icons.swap_horiz_rounded,
-                      title: 'Tipo de traslado',
-                      subtitle: 'Indica hacia dónde va tu viaje.',
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _TripTypeOption(
-                              icon: Icons.login_rounded,
-                              label: 'Entrada',
-                              caption: 'Llegada',
-                              isSelected: _tripType == 'Entrada',
-                              onTap: () =>
-                                  setState(() => _tripType = 'Entrada'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _TripTypeOption(
-                              icon: Icons.logout_rounded,
-                              label: 'Salida',
-                              caption: 'Regreso',
-                              isSelected: _tripType == 'Salida',
-                              onTap: () => setState(() => _tripType = 'Salida'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _FormSection(
-                      icon: Icons.alt_route_rounded,
-                      title: 'Elige tu ruta',
-                      subtitle: 'Solo aparecen rutas habilitadas para ti.',
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _selectedRouteId,
-                        decoration: const InputDecoration(
-                          labelText: 'Ruta asignada',
-                        ),
-                        items: _routes
-                            .map(
-                              (route) => DropdownMenuItem<String>(
-                                value: route['id'] as String,
-                                child: Text(
-                                  '${route['name']} · ${route['origin']} → '
-                                  '${route['destination']}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                          const SizedBox(height: AppSpacing.lg),
+                          const Divider(height: 1),
+                          const SizedBox(height: AppSpacing.lg),
+                          _FormSection(
+                            icon: Icons.alt_route_rounded,
+                            title: 'Elige tu ruta',
+                            subtitle: 'Solo aparecen rutas habilitadas para ti.',
+                            showCard: false,
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _selectedRouteId,
+                              decoration: const InputDecoration(
+                                labelText: 'Ruta asignada',
                               ),
-                            )
-                            .toList(),
-                        onChanged: (value) =>
-                            setState(() => _selectedRouteId = value),
-                        validator: (value) =>
-                            value == null ? 'Selecciona una ruta.' : null,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _FormSection(
-                      icon: Icons.work_outline_rounded,
-                      title: 'Turno',
-                      subtitle: 'Indica el turno asociado al traslado.',
-                      child: TextFormField(
-                        controller: _shiftController,
-                        decoration: const InputDecoration(
-                          labelText: 'Turno',
-                          hintText: 'Ejemplo: Mañana',
-                          prefixIcon: Icon(Icons.work_outline_rounded),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Escribe el turno.';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _FormSection(
-                      icon: Icons.schedule_rounded,
-                      title: 'Fecha y hora',
-                      subtitle: '¿Cuándo necesitas el traslado?',
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _DateTimeTile(
-                              icon: Icons.calendar_month_rounded,
-                              label: 'Fecha',
-                              value: _formattedTripAt().split(' · ').first,
-                              onTap: _pickDate,
+                              items: _routes
+                                  .map(
+                                    (route) => DropdownMenuItem<String>(
+                                      value: route['id'] as String,
+                                      child: Text(
+                                        '${route['name']} · ${route['origin']} → '
+                                        '${route['destination']}',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) =>
+                                  setState(() => _selectedRouteId = value),
+                              validator: (value) => value == null
+                                  ? 'Selecciona una ruta.'
+                                  : null,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _DateTimeTile(
-                              icon: Icons.access_time_rounded,
-                              label: 'Hora',
-                              value: _formattedTripAt().split(' · ').last,
-                              onTap: _pickTime,
+                          const SizedBox(height: AppSpacing.lg),
+                          const Divider(height: 1),
+                          const SizedBox(height: AppSpacing.lg),
+                          _FormSection(
+                            icon: Icons.work_outline_rounded,
+                            title: 'Turno',
+                            subtitle: 'Indica el turno asociado al traslado.',
+                            showCard: false,
+                            child: TextFormField(
+                              controller: _shiftController,
+                              decoration: const InputDecoration(
+                                labelText: 'Turno',
+                                hintText: 'Ejemplo: Mañana',
+                                prefixIcon: Icon(Icons.work_outline_rounded),
+                              ),
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Escribe el turno.';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          const Divider(height: 1),
+                          const SizedBox(height: AppSpacing.lg),
+                          _FormSection(
+                            icon: Icons.schedule_rounded,
+                            title: 'Fecha y hora',
+                            subtitle: '¿Cuándo necesitas el traslado?',
+                            showCard: false,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _DateTimeTile(
+                                    icon: Icons.calendar_month_rounded,
+                                    label: 'Fecha',
+                                    value: _formattedTripAt().split(' · ').first,
+                                    onTap: _pickDate,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _DateTimeTile(
+                                    icon: Icons.access_time_rounded,
+                                    label: 'Hora',
+                                    value: _formattedTripAt().split(' · ').last,
+                                    onTap: _pickTime,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -523,61 +491,65 @@ class _FormSection extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.child,
+    this.showCard = true,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final Widget child;
+  final bool showCard;
 
   @override
   Widget build(BuildContext context) {
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(AppRadius.control),
+              ),
+              child: Icon(icon, color: AppColors.navy, size: 21),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppColors.mutedText,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        child,
+      ],
+    );
+    if (!showCard) return content;
     return AppSurfaceCard(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                ),
-                child: Icon(icon, color: AppColors.navy, size: 21),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: AppColors.navy,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: AppColors.mutedText,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          child,
-        ],
-      ),
+      child: content,
     );
   }
 }
