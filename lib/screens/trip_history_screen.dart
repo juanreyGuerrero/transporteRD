@@ -29,7 +29,7 @@ class TripHistoryScreen extends StatefulWidget {
 class _TripHistoryScreenState extends State<TripHistoryScreen> {
   static const _pageSize = 500;
   static const _tripColumns =
-      'id, employee_id, created_by, route_id, occurred_at, trip_type, '
+      'id, employee_id, created_by, route_id, destination_label, occurred_at, trip_type, '
       'requested_at, voided_at, voided_by, void_reason';
 
   final _searchController = TextEditingController();
@@ -169,6 +169,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         _text(route?['name']),
         _text(route?['origin']),
         _text(route?['destination']),
+        _text(trip['destination_label']),
         _text(trip['trip_type']),
       ].join(' ').toLowerCase();
       return searchable.contains(search);
@@ -246,7 +247,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       _text(employee?['employee_number']),
       _text(route?['name']),
       _text(route?['origin']),
-      _text(route?['destination']),
+      _text(trip['destination_label']).isNotEmpty
+          ? _text(trip['destination_label'])
+          : _text(route?['destination']),
       _text(creator?['full_name']),
       trip['voided_at'] == null ? 'Activo' : 'Anulado',
       _text(voider?['full_name']),
@@ -848,6 +851,11 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         ? employeeNumber
         : '—';
     final routeName = _text(route?['name']);
+    final destinationLabel = _text(trip['destination_label']);
+    final routeSummary = destinationLabel.isNotEmpty
+        ? 'Destino: $destinationLabel'
+        : '$routeName · ${_text(route?['origin'])} → '
+              '${_text(route?['destination'])}';
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -923,11 +931,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          _tripDetailRow(
-            Icons.alt_route_rounded,
-            '$routeName · ${_text(route?['origin'])} → '
-            '${_text(route?['destination'])}',
-          ),
+          _tripDetailRow(Icons.alt_route_rounded, routeSummary),
           const SizedBox(height: AppSpacing.sm),
           _tripDetailRow(
             Icons.schedule_outlined,

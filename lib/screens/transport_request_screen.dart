@@ -19,19 +19,168 @@ class TransportRequestScreen extends StatefulWidget {
 }
 
 class _TransportRequestScreenState extends State<TransportRequestScreen> {
+  static const _sectorGroups = <_SectorGroup>[
+    _SectorGroup('Distrito Nacional · Zona colonial, histórica y centro', [
+      'Ciudad Colonial',
+      'Ciudad Nueva',
+      'San Carlos',
+      'San Lázaro / Santa Bárbara',
+      'Gascue',
+      'Ciudad Universitaria',
+      'Centro de los Héroes',
+      'Centro Olímpico Juan Pablo Duarte',
+    ]),
+    _SectorGroup('Distrito Nacional · Polígono Central y ensanches céntricos', [
+      'Piantini',
+      'Ensanche Naco',
+      'Paraíso',
+      'Serrallés',
+      'Miraflores',
+      'La Esperilla',
+      'San Juan Bosco',
+      'Evaristo Morales',
+      'Julieta Morales',
+      'Quisqueya',
+      'El Millón',
+      'Los Prados',
+      'Los Praditos',
+      'Renacimiento',
+      'La Julia',
+      'Bella Vista',
+    ]),
+    _SectorGroup('Distrito Nacional · Sur y borde costero', [
+      'Mirador Sur',
+      'Mirador Norte',
+      'Buenos Aires Mirador',
+      'Los Cacicazgos',
+      'El Cacique',
+      '30 de Mayo',
+      'Atala',
+      'Mata Hambre',
+      'María Auxiliadora',
+      'Nuestra Señora de la Paz',
+      'Jardines del Sur',
+      'Miramar',
+      'Tropical Metaldom',
+      'Paseo de los Indios',
+    ]),
+    _SectorGroup('Distrito Nacional · Norte y Arroyo Hondo', [
+      'Viejo Arroyo Hondo',
+      'Nuevo Arroyo Hondo',
+      'Altos de Arroyo Hondo',
+      'Cerros de Arroyo Hondo',
+      'Arroyo Manzano',
+      'Los Jardines',
+      'Los Restauradores',
+      'San Gerónimo',
+      'San Diego',
+      'Las Praderas',
+      'Los Próceres',
+      'Palma Real',
+      'Los Ríos',
+      'Jardín Botánico',
+    ]),
+    _SectorGroup('Distrito Nacional · Zona popular norte', [
+      'Ensanche Capotillo',
+      'Simón Bolívar',
+      'Villas Agrícolas',
+      'Villa Juana',
+      'Villa Consuelo',
+      'Villa Francisca',
+      'Gualey',
+      'Guachupita / Los Guandules',
+      'Ensanche La Fe',
+      'Cristo Rey',
+      'La Zurza',
+      'Mejoramiento Social',
+      'Ensanche Espaillat',
+      'Los Peralejos',
+      'Los Girasoles',
+    ]),
+    _SectorGroup('Santo Domingo Este', [
+      'Villa Duarte',
+      'Ensanche Ozama',
+      'Alma Rosa',
+      'Mendoza',
+      'San José de Mendoza',
+      'Los Mameyes',
+      'Villa Faro',
+      'Las Américas',
+      'Cancino',
+      'El Tamarindo',
+      'Hainamosa',
+      'Los Trinitarios',
+      'Los Tres Ojos',
+      'La Isabelita',
+      'El Almirante',
+      'Brisa Oriental',
+      'Brisas del Este',
+      'Los Frailes',
+      'Ciudad Satélite',
+      'La Ureña',
+      'Los Mina (Norte / Sur)',
+      'Invivienda',
+    ]),
+    _SectorGroup('Santo Domingo Oeste', [
+      'Zona Industrial de Herrera',
+      'Buenos Aires de Herrera',
+      'Las Caobas',
+      'Bayona',
+      'Manoguayabo',
+      'Hato Nuevo',
+      'La Venta',
+      'Km. 12',
+      'Km. 13',
+      'Km. 14',
+      'El Palmar',
+      'Enriquillo',
+      'Ensanche Altagracia',
+      'Las Palmas',
+      'La Mina',
+      'La Rosa',
+      'Libertador',
+      'Abanico',
+      'San Miguel',
+      'Río Haina',
+    ]),
+    _SectorGroup('Santo Domingo Norte', [
+      'Sabana Perdida',
+      'Villa Mella',
+      'Guaricano',
+      'La Victoria',
+    ]),
+    _SectorGroup('Otros municipios de la provincia Santo Domingo', [
+      'Los Alcarrizos',
+      'Pedro Brand',
+      'Boca Chica',
+      'San Antonio de Guerra',
+    ]),
+  ];
+
   final _formKey = GlobalKey<FormState>();
   final _shiftController = TextEditingController();
-  List<Map<String, dynamic>> _routes = [];
   String? _profileId;
   String? _companyId;
+  String? _companyName;
   String? _employeeId;
-  String? _selectedRouteId;
+  String? _selectedDestination;
   String _tripType = 'Entrada';
   late DateTime _tripAt;
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _loadError;
   String? _submitError;
+
+  String _normalizeSectorSearch(String value) => value
+      .trim()
+      .toLowerCase()
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
+      .replaceAll('í', 'i')
+      .replaceAll('ó', 'o')
+      .replaceAll('ú', 'u')
+      .replaceAll('ü', 'u')
+      .replaceAll('ñ', 'n');
 
   @override
   void initState() {
@@ -117,21 +266,12 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
         return;
       }
 
-      final routeRows = await widget.client
-          .from('routes')
-          .select('id, name, origin, destination')
-          .eq('is_active', true)
-          .order('name');
-
       if (!mounted) return;
       setState(() {
         _profileId = user.id;
         _companyId = companyId;
+        _companyName = company['name'] as String?;
         _employeeId = employeeId;
-        _routes = List<Map<String, dynamic>>.from(routeRows);
-        _selectedRouteId = _routes.isEmpty
-            ? null
-            : _routes.first['id'] as String;
         _isLoading = false;
       });
     } on PostgrestException catch (error) {
@@ -191,7 +331,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
         _profileId == null ||
         _companyId == null ||
         _employeeId == null ||
-        _selectedRouteId == null) {
+        (_tripType == 'Salida' && _selectedDestination == null)) {
       return;
     }
 
@@ -205,7 +345,10 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
         'company_id': _companyId,
         'employee_id': _employeeId,
         'created_by': _profileId,
-        'route_id': _selectedRouteId,
+        'route_id': null,
+        'destination_label': _tripType == 'Entrada'
+            ? _companyName
+            : _selectedDestination,
         'occurred_at': _tripAt.toUtc().toIso8601String(),
         'trip_type': _tripType,
         'shift': _shiftController.text.trim(),
@@ -215,7 +358,9 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
       _shiftController.clear();
       setState(() {
         _tripAt = _defaultTripAt();
+        _selectedDestination = null;
       });
+      _formKey.currentState?.reset();
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Traslado registrado.')));
     } on PostgrestException catch (error) {
@@ -280,7 +425,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
       return const _StatusPanel(
         icon: Icons.route_outlined,
         title: 'Preparando tu espacio',
-        message: 'Estamos cargando tus rutas y opciones de traslado.',
+        message: 'Estamos cargando tus datos y opciones de traslado.',
         isLoading: true,
       );
     }
@@ -291,16 +436,6 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
         title: 'No pudimos cargar tu cuenta',
         message: _loadError!,
         onRetry: _loadFormData,
-      );
-    }
-
-    if (_routes.isEmpty) {
-      return const _StatusPanel(
-        icon: Icons.alt_route_rounded,
-        title: 'Aún no hay rutas disponibles',
-        message:
-            'Tu empresa todavía no tiene rutas activas asignadas. '
-            'Contacta al administrador para habilitarlas.',
       );
     }
 
@@ -357,32 +492,20 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                           const SizedBox(height: AppSpacing.lg),
                           _FormSection(
                             icon: Icons.alt_route_rounded,
-                            title: 'Elige tu ruta',
-                            subtitle: 'Solo aparecen rutas habilitadas para ti.',
+                            title: 'Destino del traslado',
+                            subtitle: _tripType == 'Entrada'
+                                ? 'El traslado va a tu empresa.'
+                                : 'Busca el sector donde te recogerán.',
                             showCard: false,
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _selectedRouteId,
-                              decoration: const InputDecoration(
-                                labelText: 'Ruta asignada',
-                              ),
-                              items: _routes
-                                  .map(
-                                    (route) => DropdownMenuItem<String>(
-                                      value: route['id'] as String,
-                                      child: Text(
-                                        '${route['name']} · ${route['origin']} → '
-                                        '${route['destination']}',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                            child: _tripType == 'Entrada'
+                                ? InputDecorator(
+                                    decoration: const InputDecoration(
+                                      labelText: 'Empresa de destino',
+                                      prefixIcon: Icon(Icons.business_outlined),
                                     ),
+                                    child: Text(_companyName ?? 'Empresa'),
                                   )
-                                  .toList(),
-                              onChanged: (value) =>
-                                  setState(() => _selectedRouteId = value),
-                              validator: (value) => value == null
-                                  ? 'Selecciona una ruta.'
-                                  : null,
-                            ),
+                                : _sectorPicker(),
                           ),
                           const SizedBox(height: AppSpacing.lg),
                           const Divider(height: 1),
@@ -421,7 +544,9 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                                   child: _DateTimeTile(
                                     icon: Icons.calendar_month_rounded,
                                     label: 'Fecha',
-                                    value: _formattedTripAt().split(' · ').first,
+                                    value: _formattedTripAt()
+                                        .split(' · ')
+                                        .first,
                                     onTap: _pickDate,
                                   ),
                                 ),
@@ -482,6 +607,152 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
         ),
       ),
     );
+  }
+
+  Widget _sectorPicker() {
+    return FormField<String>(
+      validator: (_) => _selectedDestination == null
+          ? 'Selecciona un sector de destino.'
+          : null,
+      builder: (field) => InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        onTap: () async {
+          final sector = await _chooseSector();
+          if (sector == null || !mounted) return;
+          setState(() => _selectedDestination = sector);
+          field.didChange(sector);
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: 'Sector de destino',
+            hintText: 'Buscar sector',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: const Icon(Icons.expand_more_rounded),
+            errorText: field.errorText,
+          ),
+          child: Text(
+            _selectedDestination ?? 'Toca para buscar un sector',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: _selectedDestination == null
+                  ? AppColors.mutedText
+                  : AppColors.text,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _chooseSector() async {
+    final controller = TextEditingController();
+    try {
+      return await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, setSheetState) {
+            final query = _normalizeSectorSearch(controller.text);
+            final visibleGroups = _sectorGroups
+                .map(
+                  (group) => MapEntry(
+                    group,
+                    group.sectors
+                        .where(
+                          (sector) =>
+                              _normalizeSectorSearch('${group.title} $sector')
+                                  .contains(query),
+                        )
+                        .toList(),
+                  ),
+                )
+                .where((entry) => entry.value.isNotEmpty)
+                .toList();
+
+            return SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.82,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    0,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Selecciona un sector',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        onChanged: (_) => setSheetState(() {}),
+                        decoration: const InputDecoration(
+                          hintText: 'Escribe para filtrar sectores',
+                          prefixIcon: Icon(Icons.search_rounded),
+                          suffixIcon: Icon(Icons.tune_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Expanded(
+                        child: visibleGroups.isEmpty
+                            ? const Center(
+                                child: Text('No encontramos ese sector.'),
+                              )
+                            : ListView(
+                                children: [
+                                  for (final entry in visibleGroups) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        AppSpacing.sm,
+                                        AppSpacing.md,
+                                        AppSpacing.sm,
+                                        AppSpacing.xs,
+                                      ),
+                                      child: Text(
+                                        entry.key.title,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelLarge
+                                            ?.copyWith(
+                                              color: AppColors.mutedGold,
+                                            ),
+                                      ),
+                                    ),
+                                    for (final sector in entry.value)
+                                      ListTile(
+                                        dense: true,
+                                        title: Text(sector),
+                                        trailing: _selectedDestination == sector
+                                            ? const Icon(
+                                                Icons.check_rounded,
+                                                color: AppColors.green,
+                                              )
+                                            : null,
+                                        onTap: () =>
+                                            Navigator.pop(sheetContext, sector),
+                                      ),
+                                  ],
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 }
 
@@ -708,4 +979,11 @@ class _StatusPanel extends StatelessWidget {
       onAction: onRetry,
     );
   }
+}
+
+class _SectorGroup {
+  const _SectorGroup(this.title, this.sectors);
+
+  final String title;
+  final List<String> sectors;
 }

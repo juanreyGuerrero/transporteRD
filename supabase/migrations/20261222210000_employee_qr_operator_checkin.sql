@@ -134,7 +134,12 @@ begin
     raise exception 'Este perfil no puede registrar traslados';
   end if;
 
-  if not exists (
+  if new.route_id is null then
+    if actor.role <> 'employee'
+      or coalesce(to_jsonb(new) ->> 'destination_label', '') = '' then
+      raise exception 'Selecciona un destino para el traslado';
+    end if;
+  elsif not exists (
     select 1
     from public.company_routes cr
     join public.routes r on r.id = cr.route_id
