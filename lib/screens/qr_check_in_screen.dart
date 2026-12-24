@@ -108,7 +108,7 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
       r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
     );
     if (!uuidPattern.hasMatch(token)) {
-      _showMessage('El QR no corresponde a un pasajero de TransporteRD.');
+      _showMessage('El QR no corresponde a un pasajero de GOED VALET.');
       return;
     }
 
@@ -272,12 +272,6 @@ class _QrCheckInScreenState extends State<QrCheckInScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppSectionHeader(
-                title: 'Check-in por QR',
-                description:
-                    'Escanea el QR del pasajero y confirma el check-in.',
-              ),
-              const SizedBox(height: AppSpacing.lg),
               AppSurfaceCard(
                 child: SegmentedButton<String>(
                   segments: const [

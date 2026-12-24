@@ -1,11 +1,11 @@
 {
-    "name": "transporte",
-    "short_name": "transporte",
+    "name": "GOED VALET",
+    "short_name": "GOED VALET",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#122337",
+    "theme_color": "#122337",
+    "description": "Plataforma de transporte empresarial GOED VALET.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

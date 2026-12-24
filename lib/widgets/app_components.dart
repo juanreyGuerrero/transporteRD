@@ -84,7 +84,7 @@ class AppMessageBanner extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final (background, foreground, defaultIcon) = switch (tone) {
       AppMessageTone.success => (
-        const Color(0xFFE8F5ED),
+        AppColors.successSurface,
         AppColors.green,
         Icons.check_circle_outline_rounded,
       ),
@@ -94,7 +94,7 @@ class AppMessageBanner extends StatelessWidget {
         Icons.error_outline_rounded,
       ),
       AppMessageTone.info => (
-        const Color(0xFFEAF1FF),
+        AppColors.raisedSurface,
         AppColors.navy,
         Icons.info_outline_rounded,
       ),
@@ -144,7 +144,6 @@ class AppStatePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -159,7 +158,7 @@ class AppStatePanel extends StatelessWidget {
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: colors.primaryContainer,
+                    color: AppColors.raisedSurface,
                     borderRadius: BorderRadius.circular(AppRadius.panel),
                   ),
                   child: Icon(icon, color: AppColors.navy, size: 28),

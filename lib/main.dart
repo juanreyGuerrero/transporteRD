@@ -43,7 +43,7 @@ class TransporteApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'TransporteRD',
+      title: 'GOED VALET',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       home: _AuthGate(

@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 
+import 'package:excel/excel.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_theme.dart';
-import '../utils/csv_encoder.dart';
 import '../widgets/app_components.dart';
 import 'qr_check_in_screen.dart';
 
@@ -207,56 +206,66 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     }
   }
 
-  Future<void> _exportCsv() async {
+  Future<void> _exportExcel() async {
     final trips = _filteredTrips;
     if (trips.isEmpty) return;
 
     setState(() => _isExporting = true);
-    final rows = <List<Object?>>[
-      [
-        'Fecha y hora',
-        'Tipo',
-        'Pasajero',
-        'Número de pasajero',
-        'Ruta',
-        'Origen',
-        'Destino',
-        'Registrado por',
-        'Estado',
-        'Anulado por',
-        'Motivo de anulación',
-      ],
-      for (final trip in trips) _csvRow(trip),
-    ];
-    final bytes = Uint8List.fromList(
-      utf8.encode('\uFEFF${encodeCsvRows(rows)}'),
-    );
-    final date = DateTime.now().toIso8601String().substring(0, 10);
-
     try {
+      final workbook = Excel.createExcel();
+      workbook.rename('Sheet1', 'Traslados');
+      final sheet = workbook['Traslados'];
+      sheet.appendRow([
+        for (final title in [
+          'Fecha y hora',
+          'Tipo',
+          'Pasajero',
+          'Número de pasajero',
+          'Ruta',
+          'Origen',
+          'Destino',
+          'Registrado por',
+          'Estado',
+          'Anulado por',
+          'Motivo de anulación',
+        ])
+          TextCellValue(title),
+      ]);
+      for (final trip in trips) {
+        sheet.appendRow([
+          for (final value in _excelRow(trip)) TextCellValue(_text(value)),
+        ]);
+      }
+      final encoded = workbook.encode();
+      if (encoded == null) {
+        _showMessage('No se pudo crear el archivo Excel.');
+        return;
+      }
+      final bytes = Uint8List.fromList(encoded);
+      final date = DateTime.now().toIso8601String().substring(0, 10);
       await FileSaver.instance.saveFile(
-        name: 'traslados_$date',
+        name: 'goed_valet_traslados_$date',
         bytes: bytes,
-        fileExtension: 'csv',
-        mimeType: MimeType.csv,
+        fileExtension: 'xlsx',
+        mimeType: MimeType.microsoftExcel,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('CSV exportado (${trips.length} traslados).')),
+          SnackBar(
+            content: Text('Excel exportado (${trips.length} traslados).'),
+          ),
         );
       }
     } on PlatformException catch (error) {
-      _showMessage(
-        'No se pudo exportar el CSV: ${error.message ?? error.code}',
-      );
+      _showMessage('No se pudo exportar Excel: ${error.message ?? error.code}');
     } on MissingPluginException catch (error) {
-      _showMessage('No se pudo exportar el CSV: ${error.message}');
+      _showMessage('No se pudo exportar Excel: ${error.message}');
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
   }
 
-  List<Object?> _csvRow(Map<String, dynamic> trip) {
+  List<Object?> _excelRow(Map<String, dynamic> trip) {
     final employee = _employeesById[trip['employee_id'] as String?];
     final route = _routesById[trip['route_id'] as String?];
     final creator = _profilesById[trip['created_by'] as String?];
@@ -393,10 +402,10 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                     ),
                 if (_role != 'employee')
                   IconButton(
-                    tooltip: 'Exportar CSV',
+                    tooltip: 'Exportar Excel',
                     onPressed: _isExporting || trips.isEmpty
                         ? null
-                        : _exportCsv,
+                        : _exportExcel,
                     icon: _isExporting
                         ? const SizedBox(
                             width: 20,
@@ -441,55 +450,13 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       onRefresh: _loadData,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        itemCount: trips.isEmpty ? 4 : trips.length + 3,
+        itemCount: trips.isEmpty ? 3 : trips.length + 2,
         itemBuilder: (context, index) {
-          if (index == 0) return _heading();
+          if (index == 0) return _filters();
           if (index == 1) return _summary(trips);
-          if (index == 2) return _filters();
           if (trips.isEmpty) return _emptyState();
-          return _tripCard(trips[index - 3]);
+          return _tripCard(trips[index - 2]);
         },
-      ),
-    );
-  }
-
-  Widget _heading() {
-    final title = _role == 'employee' ? 'Mi historial' : 'Panel de traslados';
-    final description = _role == 'employee'
-        ? 'Consulta los traslados registrados a tu nombre.'
-        : 'Consulta los viajes de tu empresa.';
-    final trips = _filteredTrips;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 18),
-      child: AppSectionHeader(
-        title: title,
-        description: description,
-        trailing: widget.showAppBar
-            ? null
-            : Wrap(
-                spacing: AppSpacing.xs,
-                children: [
-                  IconButton(
-                    tooltip: 'Actualizar',
-                    onPressed: _isLoading ? null : () => unawaited(_loadData()),
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                  if (_role != 'employee')
-                    IconButton(
-                      tooltip: 'Exportar CSV',
-                      onPressed: _isExporting || trips.isEmpty
-                          ? null
-                          : _exportCsv,
-                      icon: _isExporting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.download_outlined),
-                    ),
-                ],
-              ),
       ),
     );
   }
@@ -551,46 +518,91 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: _searchController,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: 'Buscar pasajero o ruta',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Limpiar búsqueda',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {});
-                        },
-                        icon: const Icon(Icons.close),
-                      ),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Buscar pasajero o ruta',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Limpiar búsqueda',
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {});
+                              },
+                              icon: const Icon(Icons.close),
+                            ),
+                    ),
+                  ),
+                ),
+                if (!widget.showAppBar && _role != 'employee') ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  IconButton.filledTonal(
+                    tooltip: 'Exportar Excel',
+                    onPressed: _isExporting || _filteredTrips.isEmpty
+                        ? null
+                        : _exportExcel,
+                    icon: _isExporting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.file_download_outlined),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 12),
             Wrap(
-              spacing: 10,
-              runSpacing: 10,
+              spacing: 8,
+              runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                SizedBox(
-                  width: 170,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _tripTypeFilter ?? '',
-                    decoration: const InputDecoration(labelText: 'Tipo'),
-                    items: const [
-                      DropdownMenuItem(value: '', child: Text('Todos')),
-                      DropdownMenuItem(
-                        value: 'Entrada',
-                        child: Text('Entrada'),
-                      ),
-                      DropdownMenuItem(value: 'Salida', child: Text('Salida')),
-                    ],
-                    onChanged: (value) => setState(
-                      () => _tripTypeFilter = value == '' ? null : value,
-                    ),
+                FilterChip(
+                  label: const Text('Todos'),
+                  selected: _tripTypeFilter == null,
+                  onSelected: (_) => setState(() => _tripTypeFilter = null),
+                ),
+                FilterChip(
+                  label: const Text('Entrada'),
+                  selected: _tripTypeFilter == 'Entrada',
+                  onSelected: (_) => setState(
+                    () => _tripTypeFilter = _tripTypeFilter == 'Entrada'
+                        ? null
+                        : 'Entrada',
+                  ),
+                ),
+                FilterChip(
+                  label: const Text('Salida'),
+                  selected: _tripTypeFilter == 'Salida',
+                  onSelected: (_) => setState(
+                    () => _tripTypeFilter = _tripTypeFilter == 'Salida'
+                        ? null
+                        : 'Salida',
+                  ),
+                ),
+                FilterChip(
+                  label: const Text('Activos'),
+                  selected: _statusFilter == 'active',
+                  onSelected: (_) => setState(
+                    () => _statusFilter = _statusFilter == 'active'
+                        ? null
+                        : 'active',
+                  ),
+                ),
+                FilterChip(
+                  label: const Text('Anulados'),
+                  selected: _statusFilter == 'voided',
+                  onSelected: (_) => setState(
+                    () => _statusFilter = _statusFilter == 'voided'
+                        ? null
+                        : 'voided',
                   ),
                 ),
                 SizedBox(
@@ -612,24 +624,6 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                     ],
                     onChanged: (value) => setState(
                       () => _employeeFilter = value == '' ? null : value,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 170,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _statusFilter ?? '',
-                    decoration: const InputDecoration(labelText: 'Estado'),
-                    items: const [
-                      DropdownMenuItem(value: '', child: Text('Todos')),
-                      DropdownMenuItem(value: 'active', child: Text('Activos')),
-                      DropdownMenuItem(
-                        value: 'voided',
-                        child: Text('Anulados'),
-                      ),
-                    ],
-                    onChanged: (value) => setState(
-                      () => _statusFilter = value == '' ? null : value,
                     ),
                   ),
                 ),

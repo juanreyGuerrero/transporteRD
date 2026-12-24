@@ -32,8 +32,20 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _selectedIndex == 0 ? 'Registrar traslado' : 'Mi historial',
+        title: Row(
+          children: [
+            Image.asset(
+              'assets/images/goed_valet_logo.png',
+              width: 72,
+              height: 42,
+              fit: BoxFit.contain,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              _selectedIndex == 0 ? 'Mi viaje' : 'Historial',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
         ),
         actions: [
           IconButton(

@@ -254,30 +254,17 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
     return Scaffold(
       appBar: widget.showAppBar
           ? AppBar(
               title: Row(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: colors.primary,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.directions_bus_rounded,
-                      color: Colors.white,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'TransporteRD',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                  Image.asset(
+                    'assets/images/goed_valet_logo.png',
+                    width: 74,
+                    height: 44,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Logo de GOED VALET',
                   ),
                 ],
               ),
@@ -341,34 +328,51 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                 key: _formKey,
                 child: Column(
                   children: [
-                    _FormSection(
-                      icon: Icons.badge_outlined,
-                      title: 'Pasajero validado',
-                      subtitle: 'Este traslado se registrará a tu nombre.',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    AppSurfaceCard(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Row(
                         children: [
-                          AppMessageBanner(
-                            tone: AppMessageTone.success,
-                            message:
-                                '${_employeeName ?? 'Pasajero'} · '
-                                'N.º ${_employeeNumber ?? ''}',
-                            icon: Icons.verified_rounded,
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: AppColors.raisedSurface,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Icon(
+                              Icons.verified_user_outlined,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _employeeName ?? 'Pasajero',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${_companyName ?? ''} · N.º ${_employeeNumber ?? '—'}',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: AppColors.mutedText),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.green,
+                            size: 20,
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
-                    _FormSection(
-                      icon: Icons.business_outlined,
-                      title: 'Empresa',
-                      subtitle: 'Empresa asociada a tu perfil.',
-                      child: Text(
-                        _companyName ?? '',
-                        style: Theme.of(context).textTheme.bodyLarge
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ),
                     const SizedBox(height: 14),
                     _FormSection(
                       icon: Icons.swap_horiz_rounded,
@@ -490,7 +494,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
                               width: 22,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: AppColors.onAccent,
                               ),
                             )
                           : const Row(
@@ -610,9 +614,7 @@ class _TripTypeOption extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         decoration: BoxDecoration(
-          color: isSelected
-              ? Theme.of(context).colorScheme.primaryContainer
-              : AppColors.surface,
+          color: isSelected ? AppColors.raisedSurface : AppColors.surface,
           borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
             color: isSelected ? primary : AppColors.border,

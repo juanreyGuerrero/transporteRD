@@ -33,11 +33,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   List<Map<String, dynamic>> _routes = [];
   List<Map<String, dynamic>> _users = [];
   final _employeeSearchController = TextEditingController();
-  String? _employeeCompanyFilter;
-  String? _employeeStatusFilter;
   String _selectedSection = 'dashboard';
   int _tripsToday = 0;
-  Map<String, dynamic>? _latestTrip;
   bool _isLoading = true;
   String? _loadError;
 
@@ -86,11 +83,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           .lt('occurred_at', dayRange.endExclusive.toUtc().toIso8601String())
           .limit(1)
           .count(CountOption.exact);
-      final latestTrips = await widget.client
-          .from('trips')
-          .select('employee_id, route_id, occurred_at, trip_type')
-          .order('occurred_at', ascending: false)
-          .limit(1);
       final usersResponse = await widget.client.functions.invoke(
         'admin-users',
         body: {'action': 'list'},
@@ -113,9 +105,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         _routes = List<Map<String, dynamic>>.from(routes);
         _users = users;
         _tripsToday = tripsToday.count;
-        _latestTrip = latestTrips.isEmpty
-            ? null
-            : Map<String, dynamic>.from(latestTrips.first);
         _isLoading = false;
       });
     } on PostgrestException catch (error) {
@@ -138,20 +127,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.errorText,
-      ),
+      SnackBar(content: Text(message), backgroundColor: AppColors.errorText),
     );
   }
 
   void _showNotice(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.green,
-      ),
+      SnackBar(content: Text(message), backgroundColor: AppColors.green),
     );
   }
 
@@ -498,8 +481,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       employees: _employees,
       companies: _companies,
       searchTerm: _employeeSearchController.text,
-      companyId: _employeeCompanyFilter,
-      status: _employeeStatusFilter,
     );
   }
 
@@ -623,7 +604,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     required Widget child,
   }) => Dismissible(
     key: ValueKey('$kind-$id'),
-    direction: DismissDirection.endToStart,
+    direction: DismissDirection.startToEnd,
     confirmDismiss: (_) async {
       return _archiveEntity(kind: kind, id: id, name: name);
     },
@@ -754,18 +735,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return Scaffold(
       body: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: AppSectionHeader(
-              title: 'Empresas',
-              description: 'Administra las empresas cliente y sus horarios.',
-            ),
-          ),
           Expanded(
             child: _companies.isEmpty
                 ? const AppStatePanel(
@@ -838,28 +807,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const AppSectionHeader(
-                  title: 'Pasajeros',
-                  description:
-                      'Agrega pasajeros, importa Excel y administra su QR.',
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _showPassengerImport,
-                      icon: const Icon(Icons.upload_file_outlined),
-                      label: const Text('Importar Excel'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
                 TextField(
                   controller: _employeeSearchController,
                   onChanged: (_) => setState(() {}),
@@ -877,65 +828,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             icon: const Icon(Icons.close),
                           ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    if (widget.isGlobalAdmin)
-                      SizedBox(
-                        width: 220,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _employeeCompanyFilter ?? '',
-                          decoration: const InputDecoration(
-                            labelText: 'Empresa',
-                          ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: '',
-                              child: Text('Todas las empresas'),
-                            ),
-                            for (final company in _companies)
-                              DropdownMenuItem(
-                                value: company['id'] as String,
-                                child: Text(
-                                  company['name'] as String,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: (value) => setState(
-                            () => _employeeCompanyFilter = value == ''
-                                ? null
-                                : value,
-                          ),
-                        ),
-                      ),
-                    SizedBox(
-                      width: 180,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _employeeStatusFilter ?? '',
-                        decoration: const InputDecoration(labelText: 'Estado'),
-                        items: const [
-                          DropdownMenuItem(value: '', child: Text('Todos')),
-                          DropdownMenuItem(
-                            value: 'active',
-                            child: Text('Activos'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'inactive',
-                            child: Text('Inactivos'),
-                          ),
-                        ],
-                        onChanged: (value) => setState(
-                          () => _employeeStatusFilter = value == ''
-                              ? null
-                              : value,
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
@@ -974,38 +866,111 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           : email == null || email.isEmpty
                           ? 'Sin correo de invitación'
                           : 'Listo para invitar';
-                      if (!active) {
-                        return Card(
-                          child: ListTile(
-                            leading: const Icon(Icons.person_outline_rounded),
-                            title: Text(employee['full_name'] as String),
-                            subtitle: Text(
-                              'Código: ${employee['employee_number']} · '
-                              '$companyName · Inactivo',
-                            ),
+                      final identification =
+                          employee['identification_number'] as String?;
+                      final passengerId = identification?.isNotEmpty == true
+                          ? identification!
+                          : employee['employee_number'] as String? ?? '—';
+                      final passengerCard = Card(
+                        child: ExpansionTile(
+                          leading: CircleAvatar(
+                            backgroundColor: AppColors.raisedSurface,
+                            child: const Icon(Icons.person_outline_rounded),
                           ),
-                        );
-                      }
-                      return _swipeToArchive(
-                        kind: 'passenger',
-                        id: employee['id'] as String,
-                        name: employee['full_name'] as String,
-                        child: Card(
-                          child: ListTile(
-                            leading:
-                                const Icon(Icons.person_outline_rounded),
-                            title: Text(employee['full_name'] as String),
-                            subtitle: Text(
-                              'Código: ${employee['employee_number']} · '
-                              '$companyName\n'
-                              '${employee['phone'] ?? 'Sin teléfono'} · '
-                              '$invitationLabel · '
-                              '${active ? 'Activo' : 'Inactivo'}',
+                          tilePadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.xs,
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            0,
+                            AppSpacing.lg,
+                            AppSpacing.md,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                          ),
+                          collapsedShape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                          ),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  employee['full_name'] as String,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: AppSpacing.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.raisedSurface,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  'ID $passengerId',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(color: AppColors.mutedGold),
+                                ),
+                              ),
+                            ],
+                          ),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: _passengerStatusBadge(active),
                             ),
-                            isThreeLine: true,
-                            trailing: Wrap(
-                              spacing: 0,
+                            const SizedBox(height: AppSpacing.md),
+                            _passengerMeta(
+                              Icons.business_outlined,
+                              companyName,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            _passengerMeta(
+                              Icons.badge_outlined,
+                              'N.º empleado: ${employee['employee_number'] ?? '—'}',
+                            ),
+                            if ((employee['phone'] as String? ?? '')
+                                .isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.xs),
+                              _passengerMeta(
+                                Icons.phone_outlined,
+                                employee['phone'] as String,
+                              ),
+                            ],
+                            if ((email ?? '').isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.xs),
+                              _passengerMeta(
+                                Icons.mail_outline_rounded,
+                                email!,
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.sm),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                invitationLabel,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: invitationStatus == 'failed'
+                                          ? AppColors.errorText
+                                          : AppColors.mutedText,
+                                    ),
+                              ),
+                            ),
+                            const Divider(height: AppSpacing.xl),
+                            Wrap(
+                              alignment: WrapAlignment.end,
                               crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: AppSpacing.xs,
                               children: [
                                 IconButton(
                                   tooltip: active
@@ -1017,17 +982,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                   icon: const Icon(Icons.qr_code_2_rounded),
                                 ),
                                 if (invitationStatus != 'sent' &&
-                                    !_employeeHasLogin(employee['id'] as String))
+                                    !_employeeHasLogin(
+                                      employee['id'] as String,
+                                    ))
                                   IconButton(
-                                    tooltip:
-                                        'Enviar o reintentar invitación',
+                                    tooltip: 'Enviar o reintentar invitación',
                                     onPressed:
                                         !active ||
                                             email == null ||
                                             email.isEmpty
                                         ? null
-                                        : () =>
-                                              _inviteExistingPassenger(employee),
+                                        : () => _inviteExistingPassenger(
+                                            employee,
+                                          ),
                                     icon: const Icon(
                                       Icons.mark_email_unread_outlined,
                                     ),
@@ -1045,8 +1012,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                 ),
                               ],
                             ),
-                          ),
+                          ],
                         ),
+                      );
+                      if (!active) return passengerCard;
+                      return _swipeToArchive(
+                        kind: 'passenger',
+                        id: employee['id'] as String,
+                        name: employee['full_name'] as String,
+                        child: passengerCard,
                       );
                     },
                   ),
@@ -1067,134 +1041,149 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final activeCompanies = _companies
         .where((company) => company['is_active'] == true)
         .length;
-    final activeEmployees = _employees
+    final activePassengers = _employees
         .where((employee) => employee['is_active'] == true)
         .length;
-    final employee = _employees.where(
-      (item) => item['id'] == _latestTrip?['employee_id'],
-    );
-    final route = _routes.where(
-      (item) => item['id'] == _latestTrip?['route_id'],
-    );
-    final localTime = _latestTrip == null
-        ? null
-        : DateTime.parse(_latestTrip!['occurred_at'] as String).toLocal();
-    final employeeName = employee.isEmpty
-        ? 'Pasajero no disponible'
-        : employee.first['full_name'] as String;
-    final routeName = route.isEmpty
-        ? 'Ruta no disponible'
-        : route.first['name'] as String;
+    final activeRoutes = _routes
+        .where((route) => route['is_active'] == true)
+        .length;
+    final inactiveCompanies = _companies.length - activeCompanies;
+    final inactiveRoutes = _routes.length - activeRoutes;
+    final failedInvitations = _employees
+        .where((employee) => employee['invitation_status'] == 'failed')
+        .length;
+    final metrics = <(String, int, IconData)>[
+      if (widget.isGlobalAdmin)
+        ('Empresas activas', activeCompanies, Icons.business_outlined),
+      ('Pasajeros activos', activePassengers, Icons.people_outline_rounded),
+      (
+        'Operadores activos',
+        _activeOperatorCount,
+        Icons.support_agent_outlined,
+      ),
+      if (!widget.isGlobalAdmin)
+        ('Rutas activas', activeRoutes, Icons.alt_route_rounded),
+      ('Traslados de hoy', _tripsToday, Icons.route_outlined),
+    ];
+    final pending =
+        <({String title, int count, IconData icon, String section})>[
+          if (failedInvitations > 0)
+            (
+              title: 'Invitaciones fallidas',
+              count: failedInvitations,
+              icon: Icons.mark_email_unread_outlined,
+              section: 'employees',
+            ),
+          if (inactiveRoutes > 0)
+            (
+              title: 'Rutas inactivas',
+              count: inactiveRoutes,
+              icon: Icons.alt_route_rounded,
+              section: 'routes',
+            ),
+          if (widget.isGlobalAdmin && inactiveCompanies > 0)
+            (
+              title: 'Empresas inactivas',
+              count: inactiveCompanies,
+              icon: Icons.business_outlined,
+              section: 'companies',
+            ),
+        ];
+    final now = DateTime.now();
+    final dateLabel = MaterialLocalizations.of(context).formatMediumDate(now);
+    final greeting = switch (now.hour) {
+      < 12 => 'Buenos días',
+      < 19 => 'Buenas tardes',
+      _ => 'Buenas noches',
+    };
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
-        const AppSectionHeader(
-          title: 'Resumen de la operación',
-          description:
-              'Traslados de hoy según la hora local de este dispositivo.',
+        Text(greeting, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          dateLabel,
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: AppColors.mutedText),
         ),
-        const SizedBox(height: 16),
-        _dashboardMetric(
-          'Operadores activos',
-          _activeOperatorCount,
-          Icons.support_agent_outlined,
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.xl),
         LayoutBuilder(
           builder: (context, constraints) {
-            final metricWidth = constraints.maxWidth < 520
-                ? constraints.maxWidth
-                : (constraints.maxWidth - 12) / 2;
+            final columns = constraints.maxWidth >= 620 ? 3 : 2;
+            final gap = AppSpacing.md;
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
-              spacing: 12,
-              runSpacing: 12,
+              spacing: gap,
+              runSpacing: gap,
               children: [
-                SizedBox(
-                  width: metricWidth,
-                  child: _dashboardMetric(
-                    'Traslados registrados hoy',
-                    _tripsToday,
-                    Icons.route_outlined,
+                for (final metric in metrics)
+                  SizedBox(
+                    width: width,
+                    child: _overviewMetricCard(metric.$1, metric.$2, metric.$3),
                   ),
-                ),
-                SizedBox(
-                  width: metricWidth,
-                  child: _dashboardMetric(
-                    widget.isGlobalAdmin
-                        ? 'Empresas activas'
-                        : 'Pasajeros activos',
-                    widget.isGlobalAdmin ? activeCompanies : activeEmployees,
-                    widget.isGlobalAdmin
-                        ? Icons.business_outlined
-                        : Icons.people_outline,
-                  ),
-                ),
               ],
             );
           },
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            OutlinedButton.icon(
-              onPressed: () => setState(() => _selectedSection = 'employees'),
-              icon: const Icon(Icons.people_alt_outlined),
-              label: const Text('Administrar pasajeros'),
-            ),
-            FilledButton.icon(
-              onPressed: () => setState(() => _selectedSection = 'scan'),
-              icon: const Icon(Icons.qr_code_scanner_rounded),
-              label: const Text('Escanear QR'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => setState(() => _selectedSection = 'trips'),
-              icon: const Icon(Icons.route_outlined),
-              label: const Text('Ver traslados'),
-            ),
-          ],
+        const SizedBox(height: AppSpacing.xxl),
+        Text(
+          'Pendiente de atención',
+          style: Theme.of(context).textTheme.titleLarge,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sm),
         Card(
-          child: ListTile(
-            leading: const Icon(Icons.schedule_outlined),
-            title: const Text('Último turno registrado'),
-            subtitle: Text(
-              _latestTrip == null
-                  ? 'Todavía no hay traslados registrados.'
-                  : '$employeeName · $routeName\n'
-                        '${_latestTrip!['trip_type']} · '
-                        '${_formatDashboardDateTime(localTime!)}',
-            ),
-            isThreeLine: _latestTrip != null,
-          ),
+          child: pending.isEmpty
+              ? const ListTile(
+                  leading: Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: AppColors.green,
+                  ),
+                  title: Text('Todo está al día'),
+                )
+              : Column(
+                  children: [
+                    for (var index = 0; index < pending.length; index++) ...[
+                      if (index > 0) const Divider(height: 1),
+                      ListTile(
+                        leading: Icon(
+                          pending[index].icon,
+                          color: AppColors.mutedGold,
+                        ),
+                        title: Text(pending[index].title),
+                        trailing: Badge(label: Text('${pending[index].count}')),
+                        onTap: () => setState(
+                          () => _selectedSection = pending[index].section,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
         ),
       ],
     );
   }
 
-  Widget _dashboardMetric(String label, int value, IconData icon) {
+  Widget _overviewMetricCard(String label, int value, IconData icon) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(icon, color: AppColors.navy),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '$value',
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  Text(label),
-                ],
-              ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              '$value',
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w700, fontFamily: 'Roboto'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.mutedText),
             ),
           ],
         ),
@@ -1202,14 +1191,35 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     );
   }
 
-  String _formatDashboardDateTime(DateTime value) {
-    final date =
-        '${value.day.toString().padLeft(2, '0')}/'
-        '${value.month.toString().padLeft(2, '0')}/${value.year}';
-    final time =
-        '${value.hour.toString().padLeft(2, '0')}:'
-        '${value.minute.toString().padLeft(2, '0')}';
-    return '$date $time';
+  Widget _passengerMeta(IconData icon, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: AppColors.mutedGold),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(value, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+      ],
+    );
+  }
+
+  Widget _passengerStatusBadge(bool active) {
+    final color = active ? AppColors.green : AppColors.warning;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: active ? AppColors.successSurface : AppColors.warningSurface,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        active ? 'Activo' : 'Inactivo',
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
   }
 
   Widget _usersTab() {
@@ -1217,19 +1227,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return Scaffold(
       body: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: AppSectionHeader(
-              title: 'Usuarios y permisos',
-              description:
-                  'Consulta administradores y operadores, e invita usuarios.',
-            ),
-          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Align(
@@ -1276,7 +1273,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       final email = user['email'] as String? ?? 'Sin correo';
                       final fullName = profile?['full_name'] as String?;
                       final active = profile?['is_active'] == true;
-                      final canArchive = profile != null &&
+                      final canArchive =
+                          profile != null &&
                           !globalAdmin &&
                           !isCurrentUser &&
                           (role != 'admin' || widget.isGlobalAdmin) &&
@@ -1342,18 +1340,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return Scaffold(
       body: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: AppSectionHeader(
-              title: 'Rutas',
-              description: 'Mantén actualizados los recorridos disponibles.',
-            ),
-          ),
           Expanded(
             child: _routes.isEmpty
                 ? const AppStatePanel(
@@ -1410,7 +1396,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   List<_AdminDestination> get _destinations => [
     const _AdminDestination(
       id: 'dashboard',
-      label: 'Dashboard',
+      label: 'Inicio',
       icon: Icons.dashboard_outlined,
     ),
     const _AdminDestination(
@@ -1469,27 +1455,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
               child: Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.navy,
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                    ),
-                    child: const Icon(
-                      Icons.directions_bus_rounded,
-                      color: Colors.white,
-                    ),
+                  Image.asset(
+                    'assets/images/goed_valet_logo.png',
+                    width: 76,
+                    height: 48,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Logo de GOED VALET',
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'TransporteRD',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
                         Text(
                           widget.isGlobalAdmin
                               ? 'Administración global'
@@ -1535,6 +1512,26 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       ),
                     ),
                 ],
+              ),
+            ),
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
+              child: ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                ),
+                leading: const Icon(Icons.door_front_door_outlined),
+                title: const Text('Cerrar sesión'),
+                onTap: () {
+                  if (drawer) Navigator.of(context).pop();
+                  unawaited(_signOut());
+                },
               ),
             ),
           ],
@@ -1616,18 +1613,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           : Drawer(child: _navigationPanel(drawer: true)),
       appBar: AppBar(
         title: Text(selectedDestination.label),
-        actions: [
-          IconButton(
-            tooltip: 'Actualizar',
-            onPressed: () => unawaited(_loadData()),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ],
+        actions: _selectedSection == 'employees'
+            ? [
+                IconButton(
+                  tooltip: 'Importar pasajeros desde Excel',
+                  onPressed: _showPassengerImport,
+                  icon: const Icon(Icons.upload_file_outlined),
+                ),
+              ]
+            : null,
       ),
       body: Row(
         children: [

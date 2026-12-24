@@ -143,28 +143,17 @@ class _SignInScreenState extends State<SignInScreen> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          borderRadius: BorderRadius.circular(17),
-                        ),
-                        child: const Icon(
-                          Icons.directions_bus_rounded,
-                          color: Colors.white,
-                          size: 28,
-                        ),
+                      Image.asset(
+                        'assets/images/goed_valet_logo.png',
+                        width: 104,
+                        height: 62,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Logo de GOED VALET',
                       ),
                       const SizedBox(width: 14),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'TransporteRD',
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
                           Text(
                             'MOVILIDAD EMPRESARIAL',
                             style: Theme.of(context).textTheme.labelSmall
