@@ -38,10 +38,6 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   Map<String, Map<String, dynamic>> _routesById = {};
   Map<String, Map<String, dynamic>> _profilesById = {};
   String? _role;
-  String? _employeeFilter;
-  String? _tripTypeFilter;
-  String? _statusFilter;
-  DateTimeRange? _dateRange;
   bool _isLoading = true;
   bool _isExporting = false;
   bool _isVoiding = false;
@@ -105,7 +101,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 
       final employeeRows = await widget.client
           .from('employees')
-          .select('id, employee_number, full_name, is_active')
+          .select(
+            'id, employee_number, identification_number, full_name, is_active',
+          )
           .eq('company_id', companyId)
           .order('full_name');
       final routeRows = await widget.client
@@ -152,38 +150,13 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       final employeeId = trip['employee_id'] as String?;
       final employee = _employeesById[employeeId];
       final route = _routesById[trip['route_id'] as String?];
-      final occurredAt = DateTime.parse(trip['occurred_at'] as String)
-          .toLocal();
-      final voided = trip['voided_at'] != null;
 
-      if (_employeeFilter != null && employeeId != _employeeFilter) {
-        return false;
-      }
-      if (_tripTypeFilter != null && trip['trip_type'] != _tripTypeFilter) {
-        return false;
-      }
-      if (_statusFilter == 'active' && voided) return false;
-      if (_statusFilter == 'voided' && !voided) return false;
-      if (_dateRange != null) {
-        final start = DateTime(
-          _dateRange!.start.year,
-          _dateRange!.start.month,
-          _dateRange!.start.day,
-        );
-        final endExclusive = DateTime(
-          _dateRange!.end.year,
-          _dateRange!.end.month,
-          _dateRange!.end.day + 1,
-        );
-        if (occurredAt.isBefore(start) || !occurredAt.isBefore(endExclusive)) {
-          return false;
-        }
-      }
       if (search.isEmpty) return true;
 
       final searchable = [
         _text(employee?['full_name']),
         _text(employee?['employee_number']),
+        _text(employee?['identification_number']),
         _text(route?['name']),
         _text(route?['origin']),
         _text(route?['destination']),
@@ -191,19 +164,6 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       ].join(' ').toLowerCase();
       return searchable.contains(search);
     }).toList();
-  }
-
-  Future<void> _pickDateRange() async {
-    final now = DateTime.now();
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(now.year + 5),
-      initialDateRange: _dateRange,
-    );
-    if (picked != null && mounted) {
-      setState(() => _dateRange = picked);
-    }
   }
 
   Future<void> _exportExcel() async {
@@ -384,15 +344,8 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     return Scaffold(
       appBar: widget.showAppBar
           ? AppBar(
-              title: Text(
-                _role == 'employee' ? 'Mi historial' : 'Historial de traslados',
-              ),
+              title: Text(_role == 'employee' ? 'Mi historial' : 'Traslados'),
               actions: [
-                IconButton(
-                  tooltip: 'Actualizar',
-                  onPressed: _isLoading ? null : () => unawaited(_loadData()),
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
                 if (_role != 'employee')
                   if (_role == 'operator')
                     IconButton(
@@ -468,31 +421,45 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     final exits = trips.where((trip) => trip['trip_type'] == 'Salida').length;
     final voided = trips.where((trip) => trip['voided_at'] != null).length;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          _metric('Traslados', trips.length, Icons.route_outlined),
-          _metric('Entradas', entries, Icons.login_rounded),
-          _metric('Salidas', exits, Icons.logout_rounded),
-          _metric('Anulados', voided, Icons.block_outlined),
-        ],
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 560 ? 4 : 2;
+          final gap = AppSpacing.sm;
+          final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+          final metrics = [
+            ('Traslados', trips.length, Icons.route_outlined),
+            ('Entradas', entries, Icons.login_rounded),
+            ('Salidas', exits, Icons.logout_rounded),
+            ('Anulados', voided, Icons.block_outlined),
+          ];
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final metric in metrics)
+                SizedBox(
+                  width: width,
+                  child: _metric(metric.$1, metric.$2, metric.$3),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _metric(String label, int value, IconData icon) {
-    return SizedBox(
-      width: 160,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(icon, color: AppColors.navy),
-              const SizedBox(width: 10),
-              Column(
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, color: AppColors.navy, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -500,11 +467,16 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                     style: Theme.of(context).textTheme.titleLarge
                         ?.copyWith(fontWeight: FontWeight.w800),
                   ),
-                  Text(label, style: const TextStyle(fontSize: 12)),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -514,151 +486,53 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: 'Buscar pasajero o ruta',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Limpiar búsqueda',
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() {});
-                              },
-                              icon: const Icon(Icons.close),
-                            ),
-                    ),
-                  ),
-                ),
-                if (!widget.showAppBar && _role != 'employee') ...[
-                  const SizedBox(width: AppSpacing.xs),
-                  IconButton.filledTonal(
-                    tooltip: 'Exportar Excel',
-                    onPressed: _isExporting || _filteredTrips.isEmpty
-                        ? null
-                        : _exportExcel,
-                    icon: _isExporting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.file_download_outlined),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilterChip(
-                  label: const Text('Todos'),
-                  selected: _tripTypeFilter == null,
-                  onSelected: (_) => setState(() => _tripTypeFilter = null),
-                ),
-                FilterChip(
-                  label: const Text('Entrada'),
-                  selected: _tripTypeFilter == 'Entrada',
-                  onSelected: (_) => setState(
-                    () => _tripTypeFilter = _tripTypeFilter == 'Entrada'
-                        ? null
-                        : 'Entrada',
-                  ),
-                ),
-                FilterChip(
-                  label: const Text('Salida'),
-                  selected: _tripTypeFilter == 'Salida',
-                  onSelected: (_) => setState(
-                    () => _tripTypeFilter = _tripTypeFilter == 'Salida'
-                        ? null
-                        : 'Salida',
-                  ),
-                ),
-                FilterChip(
-                  label: const Text('Activos'),
-                  selected: _statusFilter == 'active',
-                  onSelected: (_) => setState(
-                    () => _statusFilter = _statusFilter == 'active'
-                        ? null
-                        : 'active',
-                  ),
-                ),
-                FilterChip(
-                  label: const Text('Anulados'),
-                  selected: _statusFilter == 'voided',
-                  onSelected: (_) => setState(
-                    () => _statusFilter = _statusFilter == 'voided'
-                        ? null
-                        : 'voided',
-                  ),
-                ),
-                SizedBox(
-                  width: 190,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _employeeFilter ?? '',
-                    decoration: const InputDecoration(labelText: 'Pasajero'),
-                    items: [
-                      const DropdownMenuItem(value: '', child: Text('Todos')),
-                      for (final entry in _employeesById.entries)
-                        DropdownMenuItem(
-                          value: entry.key,
-                          child: Text(
-                            '${_text(entry.value['full_name'])} · '
-                            '${_text(entry.value['employee_number'])}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Buscar pasajero o ruta',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Limpiar búsqueda',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.close),
                         ),
-                    ],
-                    onChanged: (value) => setState(
-                      () => _employeeFilter = value == '' ? null : value,
-                    ),
-                  ),
                 ),
-                OutlinedButton.icon(
-                  onPressed: _pickDateRange,
-                  icon: const Icon(Icons.date_range_outlined),
-                  label: Text(_dateRangeLabel),
-                ),
-                if (_dateRange != null)
-                  IconButton(
-                    tooltip: 'Quitar filtro de fechas',
-                    onPressed: () => setState(() => _dateRange = null),
-                    icon: const Icon(Icons.close),
-                  ),
-              ],
+              ),
             ),
+            if (!widget.showAppBar && _role != 'employee') ...[
+              const SizedBox(width: AppSpacing.xs),
+              IconButton.filledTonal(
+                tooltip: 'Exportar Excel',
+                onPressed: _isExporting || _filteredTrips.isEmpty
+                    ? null
+                    : _exportExcel,
+                icon: _isExporting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.file_download_outlined),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  String get _dateRangeLabel {
-    if (_dateRange == null) return 'Todas las fechas';
-    return '${_formatDate(_dateRange!.start)} – '
-        '${_formatDate(_dateRange!.end)}';
-  }
-
   Widget _emptyState() {
-    final hasFilters =
-        _searchController.text.isNotEmpty ||
-        _employeeFilter != null ||
-        _tripTypeFilter != null ||
-        _statusFilter != null ||
-        _dateRange != null;
+    final hasFilters = _searchController.text.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
       child: Column(
@@ -688,106 +562,145 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     final voided = trip['voided_at'] != null;
     final employeeName = _text(employee?['full_name']);
     final employeeNumber = _text(employee?['employee_number']);
+    final identification = _text(employee?['identification_number']);
+    final passengerId = identification.isNotEmpty
+        ? identification
+        : employeeNumber.isNotEmpty
+        ? employeeNumber
+        : '—';
     final routeName = _text(route?['name']);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: ExpansionTile(
+        key: ValueKey('trip-${trip['id']}'),
+        leading: CircleAvatar(
+          backgroundColor: AppColors.raisedSurface,
+          child: const Icon(Icons.person_outline_rounded),
+        ),
+        tilePadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xs,
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        collapsedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        title: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    employeeName.isEmpty
-                        ? 'Pasajero no disponible'
-                        : employeeName,
-                    style: const TextStyle(
-                      color: AppColors.navy,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                _statusBadge(
-                  _text(trip['trip_type']),
-                  trip['trip_type'] == 'Entrada'
-                      ? AppColors.successSurface
-                      : AppColors.background,
-                  trip['trip_type'] == 'Entrada'
-                      ? AppColors.green
-                      : AppColors.navy,
-                ),
-              ],
-            ),
-            if (employeeNumber.isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(
-                'Pasajero #$employeeNumber',
-                style: const TextStyle(color: AppColors.mutedText),
+            Expanded(
+              child: Text(
+                employeeName.isEmpty ? 'Pasajero no disponible' : employeeName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(Icons.alt_route_rounded, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '$routeName · ${_text(route?['origin'])} → '
-                    '${_text(route?['destination'])}',
-                  ),
-                ),
-              ],
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(Icons.schedule_outlined, size: 18),
-                const SizedBox(width: 8),
-                Text(_formatDateTime(trip['occurred_at'] as String)),
-                const Spacer(),
-                _statusBadge(
-                  voided ? 'Anulado' : 'Activo',
-                  voided ? AppColors.errorSurface : AppColors.successSurface,
-                  voided ? AppColors.errorText : AppColors.green,
-                ),
-              ],
+            const SizedBox(width: AppSpacing.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.raisedSurface,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'ID $passengerId',
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: AppColors.mutedGold),
+              ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Registrado por ${_text(creator?['full_name']).isEmpty ? 'usuario' : _text(creator?['full_name'])}',
-              style: const TextStyle(color: AppColors.mutedText, fontSize: 13),
-            ),
-            if (voided) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Motivo: ${_text(trip['void_reason'])}',
-                style: const TextStyle(color: AppColors.errorText),
-              ),
-              Text(
-                'Anulado por ${_text(voider?['full_name']).isEmpty ? 'usuario' : _text(voider?['full_name'])}',
-                style: const TextStyle(
-                  color: AppColors.mutedText,
-                  fontSize: 13,
-                ),
-              ),
-            ] else if (_role != 'employee') ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: _isVoiding ? null : () => _voidTrip(trip),
-                  icon: const Icon(Icons.block_outlined),
-                  label: const Text('Anular'),
-                ),
-              ),
-            ],
           ],
         ),
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              _statusBadge(
+                _text(trip['trip_type']),
+                trip['trip_type'] == 'Entrada'
+                    ? AppColors.successSurface
+                    : AppColors.raisedSurface,
+                trip['trip_type'] == 'Entrada'
+                    ? AppColors.green
+                    : AppColors.navy,
+              ),
+              _statusBadge(
+                voided ? 'Anulado' : 'Activo',
+                voided ? AppColors.errorSurface : AppColors.successSurface,
+                voided ? AppColors.errorText : AppColors.green,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _tripDetailRow(
+            Icons.alt_route_rounded,
+            '$routeName · ${_text(route?['origin'])} → '
+            '${_text(route?['destination'])}',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _tripDetailRow(
+            Icons.schedule_outlined,
+            _formatDateTime(trip['occurred_at'] as String),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _tripDetailRow(
+            Icons.person_outline_rounded,
+            'Registrado por ${_text(creator?['full_name']).isEmpty ? 'usuario' : _text(creator?['full_name'])}',
+          ),
+          if (voided) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _tripDetailRow(
+              Icons.info_outline_rounded,
+              'Motivo: ${_text(trip['void_reason'])}',
+              color: AppColors.errorText,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _tripDetailRow(
+              Icons.person_off_outlined,
+              'Anulado por ${_text(voider?['full_name']).isEmpty ? 'usuario' : _text(voider?['full_name'])}',
+            ),
+          ] else if (_role != 'employee') ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: _isVoiding ? null : () => _voidTrip(trip),
+                icon: const Icon(Icons.block_outlined),
+                label: const Text('Anular'),
+              ),
+            ),
+          ],
+        ],
       ),
+    );
+  }
+
+  Widget _tripDetailRow(IconData icon, String value, {Color? color}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: color ?? AppColors.mutedGold),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            value,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: color ?? AppColors.text),
+          ),
+        ),
+      ],
     );
   }
 
