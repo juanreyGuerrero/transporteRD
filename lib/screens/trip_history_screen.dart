@@ -1003,7 +1003,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
               Icons.person_off_outlined,
               'Anulado por ${_text(voider?['full_name']).isEmpty ? 'usuario' : _text(voider?['full_name'])}',
             ),
-          ] else if (_role != 'employee') ...[
+          ] else if (!widget.allowEmployeeHistory) ...[
             const SizedBox(height: AppSpacing.sm),
             Align(
               alignment: Alignment.centerRight,
@@ -1016,7 +1016,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
           ],
         ],
           ),
-          if (_role == 'employee' && !voided)
+          if (widget.allowEmployeeHistory && !voided)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
