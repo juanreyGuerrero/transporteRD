@@ -5,19 +5,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/password_recovery_link.dart';
+import 'config/supabase_config.dart';
 import 'screens/admin_panel_screen.dart';
 import 'screens/password_recovery_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/trip_history_screen.dart';
 import 'screens/employee_home_screen.dart';
+import 'services/profile_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final initialUri = Uri.base;
   await Supabase.initialize(
-    url: 'https://zchwbpewtjjdqnexghlh.supabase.co',
-    publishableKey: 'sb_publishable_prSvOlLXfWLkR-etUEwz5g_VjyrRqzd',
+    url: SupabaseConfig.url,
+    publishableKey: SupabaseConfig.publishableKey,
   );
   final client = Supabase.instance.client;
   final preferences = await SharedPreferences.getInstance();
@@ -172,13 +174,7 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome>
   Future<String?> _loadRole() async {
     final user = widget.client.auth.currentUser;
     if (user == null) return null;
-    final profile = await widget.client
-        .from('profiles')
-        .select('role, is_active')
-        .eq('id', user.id)
-        .maybeSingle();
-    if (profile?['is_active'] != true) return null;
-    return profile?['role'] as String?;
+    return ProfileService(widget.client).fetchActiveRole(user.id);
   }
 
   @override

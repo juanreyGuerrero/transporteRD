@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/sector_groups.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 
@@ -19,144 +20,6 @@ class TransportRequestScreen extends StatefulWidget {
 }
 
 class _TransportRequestScreenState extends State<TransportRequestScreen> {
-  static const _sectorGroups = <_SectorGroup>[
-    _SectorGroup('Distrito Nacional · Zona colonial, histórica y centro', [
-      'Ciudad Colonial',
-      'Ciudad Nueva',
-      'San Carlos',
-      'San Lázaro / Santa Bárbara',
-      'Gascue',
-      'Ciudad Universitaria',
-      'Centro de los Héroes',
-      'Centro Olímpico Juan Pablo Duarte',
-    ]),
-    _SectorGroup('Distrito Nacional · Polígono Central y ensanches céntricos', [
-      'Piantini',
-      'Ensanche Naco',
-      'Paraíso',
-      'Serrallés',
-      'Miraflores',
-      'La Esperilla',
-      'San Juan Bosco',
-      'Evaristo Morales',
-      'Julieta Morales',
-      'Quisqueya',
-      'El Millón',
-      'Los Prados',
-      'Los Praditos',
-      'Renacimiento',
-      'La Julia',
-      'Bella Vista',
-    ]),
-    _SectorGroup('Distrito Nacional · Sur y borde costero', [
-      'Mirador Sur',
-      'Mirador Norte',
-      'Buenos Aires Mirador',
-      'Los Cacicazgos',
-      'El Cacique',
-      '30 de Mayo',
-      'Atala',
-      'Mata Hambre',
-      'María Auxiliadora',
-      'Nuestra Señora de la Paz',
-      'Jardines del Sur',
-      'Miramar',
-      'Tropical Metaldom',
-      'Paseo de los Indios',
-    ]),
-    _SectorGroup('Distrito Nacional · Norte y Arroyo Hondo', [
-      'Viejo Arroyo Hondo',
-      'Nuevo Arroyo Hondo',
-      'Altos de Arroyo Hondo',
-      'Cerros de Arroyo Hondo',
-      'Arroyo Manzano',
-      'Los Jardines',
-      'Los Restauradores',
-      'San Gerónimo',
-      'San Diego',
-      'Las Praderas',
-      'Los Próceres',
-      'Palma Real',
-      'Los Ríos',
-      'Jardín Botánico',
-    ]),
-    _SectorGroup('Distrito Nacional · Zona popular norte', [
-      'Ensanche Capotillo',
-      'Simón Bolívar',
-      'Villas Agrícolas',
-      'Villa Juana',
-      'Villa Consuelo',
-      'Villa Francisca',
-      'Gualey',
-      'Guachupita / Los Guandules',
-      'Ensanche La Fe',
-      'Cristo Rey',
-      'La Zurza',
-      'Mejoramiento Social',
-      'Ensanche Espaillat',
-      'Los Peralejos',
-      'Los Girasoles',
-    ]),
-    _SectorGroup('Santo Domingo Este', [
-      'Villa Duarte',
-      'Ensanche Ozama',
-      'Alma Rosa',
-      'Mendoza',
-      'San José de Mendoza',
-      'Los Mameyes',
-      'Villa Faro',
-      'Las Américas',
-      'Cancino',
-      'El Tamarindo',
-      'Hainamosa',
-      'Los Trinitarios',
-      'Los Tres Ojos',
-      'La Isabelita',
-      'El Almirante',
-      'Brisa Oriental',
-      'Brisas del Este',
-      'Los Frailes',
-      'Ciudad Satélite',
-      'La Ureña',
-      'Los Mina (Norte / Sur)',
-      'Invivienda',
-    ]),
-    _SectorGroup('Santo Domingo Oeste', [
-      'Zona Industrial de Herrera',
-      'Buenos Aires de Herrera',
-      'Las Caobas',
-      'Bayona',
-      'Manoguayabo',
-      'Hato Nuevo',
-      'La Venta',
-      'Km. 12',
-      'Km. 13',
-      'Km. 14',
-      'El Palmar',
-      'Enriquillo',
-      'Ensanche Altagracia',
-      'Las Palmas',
-      'La Mina',
-      'La Rosa',
-      'Libertador',
-      'Abanico',
-      'San Miguel',
-      'Río Haina',
-    ]),
-    _SectorGroup('Santo Domingo Norte', [
-      'Sabana Perdida',
-      'Villa Mella',
-      'Guaricano',
-      'La Victoria',
-    ]),
-    _SectorGroup('Otros municipios de la provincia Santo Domingo', [
-      'Los Alcarrizos',
-      'Pedro Brand',
-      'Boca Chica',
-      'San Antonio de Guerra',
-    ]),
-  ];
-
   final _formKey = GlobalKey<FormState>();
   final _shiftController = TextEditingController();
   String? _profileId;
@@ -655,7 +518,7 @@ class _TransportRequestScreenState extends State<TransportRequestScreen> {
         builder: (sheetContext) => StatefulBuilder(
           builder: (context, setSheetState) {
             final query = _normalizeSectorSearch(controller.text);
-            final visibleGroups = _sectorGroups
+            final visibleGroups = santoDomingoSectorGroups
                 .map(
                   (group) => MapEntry(
                     group,
@@ -979,11 +842,4 @@ class _StatusPanel extends StatelessWidget {
       onAction: onRetry,
     );
   }
-}
-
-class _SectorGroup {
-  const _SectorGroup(this.title, this.sectors);
-
-  final String title;
-  final List<String> sectors;
 }

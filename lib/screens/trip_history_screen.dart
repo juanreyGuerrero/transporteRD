@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/profile_service.dart';
+import '../services/trips_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 import 'qr_check_in_screen.dart';
@@ -28,11 +30,6 @@ class TripHistoryScreen extends StatefulWidget {
 }
 
 class _TripHistoryScreenState extends State<TripHistoryScreen> {
-  static const _pageSize = 500;
-  static const _tripColumns =
-      'id, employee_id, created_by, route_id, destination_label, occurred_at, trip_type, '
-      'requested_at, voided_at, voided_by, void_reason';
-
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _trips = [];
   Map<String, Map<String, dynamic>> _employeesById = {};
@@ -74,11 +71,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     }
 
     try {
-      final profile = await widget.client
-          .from('profiles')
-          .select('company_id, employee_id, role, is_active')
-          .eq('id', user.id)
-          .maybeSingle();
+      final profile = await ProfileService(widget.client).fetchProfile(user.id);
       final companyId = profile?['company_id'] as String?;
       final employeeId = profile?['employee_id'] as String?;
       final role = profile?['role'] as String?;
@@ -92,41 +85,12 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         return;
       }
 
-      final trips = <Map<String, dynamic>>[];
-      for (var offset = 0; ; offset += _pageSize) {
-        final page = await widget.client
-            .from('trips')
-            .select(_tripColumns)
-            .order('occurred_at', ascending: false)
-            .range(offset, offset + _pageSize - 1);
-        final rows = List<Map<String, dynamic>>.from(
-          page.map((row) => Map<String, dynamic>.from(row as Map)),
-        );
-        trips.addAll(rows);
-        if (rows.length < _pageSize) break;
-      }
-
-      final employeeRows = await widget.client
-          .from('employees')
-          .select(
-            'id, employee_number, identification_number, full_name, phone, '
-            'email, is_active',
-          )
-          .eq('company_id', companyId)
-          .order('full_name');
-      final company = await widget.client
-          .from('companies')
-          .select('name')
-          .eq('id', companyId)
-          .maybeSingle();
-      final routeRows = await widget.client
-          .from('routes')
-          .select('id, name, origin, destination, is_active')
-          .order('name');
-      final profileRows = await widget.client
-          .from('profiles')
-          .select('id, full_name')
-          .eq('company_id', companyId);
+      final tripsService = TripsService(widget.client);
+      final trips = await tripsService.fetchAllTrips();
+      final employeeRows = await tripsService.fetchCompanyEmployees(companyId);
+      final companyName = await tripsService.fetchCompanyName(companyId);
+      final routeRows = await tripsService.fetchRoutes();
+      final profileRows = await tripsService.fetchCompanyProfiles(companyId);
 
       if (!mounted) return;
       setState(() {
@@ -134,7 +98,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         _profileId = user.id;
         _companyId = companyId;
         _employeeId = employeeId;
-        _companyName = company?['name'] as String?;
+        _companyName = companyName;
         _trips = trips;
         _employeesById = _indexById(employeeRows);
         _routesById = _indexById(routeRows);
@@ -165,7 +129,12 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     final companyId = _companyId;
     final employeeId = _employeeId;
     final profileId = _profileId;
-    if (companyId == null || employeeId == null || profileId == null) return;
+    if (companyId == null || employeeId == null || profileId == null) {
+      _showMessage(
+        'Tu perfil no tiene un pasajero vinculado para enviar reportes.',
+      );
+      return;
+    }
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => NewSupportCaseScreen(
@@ -296,9 +265,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 
     setState(() => _isVoiding = true);
     try {
-      await widget.client.rpc(
-        'void_trip',
-        params: {'p_trip_id': trip['id'], 'p_reason': reason},
+      await TripsService(widget.client).voidTrip(
+        tripId: trip['id'] as String,
+        reason: reason,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context)

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/profile_service.dart';
 import '../theme/app_theme.dart';
 import 'support_screen.dart';
 import 'transport_request_screen.dart';
@@ -33,19 +34,8 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     if (user == null) return;
 
     try {
-      final profile = await widget.client
-          .from('profiles')
-          .select('employee_id')
-          .eq('id', user.id)
-          .maybeSingle();
-      final employeeId = profile?['employee_id'] as String?;
-      if (employeeId == null) return;
-
-      final passenger = await widget.client
-          .from('employees')
-          .select('id, employee_number, identification_number, full_name')
-          .eq('id', employeeId)
-          .maybeSingle();
+      final passenger =
+          await ProfileService(widget.client).fetchPassengerIdentity(user.id);
       if (!mounted || passenger == null) return;
 
       final identification = passenger['identification_number'] as String?;

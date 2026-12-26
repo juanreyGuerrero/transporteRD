@@ -1,14 +1,15 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/admin_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/dashboard_date_range.dart';
 import '../utils/employee_directory_filter.dart';
 import '../utils/passenger_spreadsheet.dart';
 import '../widgets/app_components.dart';
+import 'admin/admin_dialogs.dart';
 import 'passenger_import_dialog.dart';
 import 'qr_check_in_screen.dart';
 import 'trip_history_screen.dart';
@@ -57,54 +58,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     });
 
     try {
-      final companies = await widget.client
-          .from('companies')
-          .select('id, name, request_cutoff_time, is_active, archived_at')
-          .isFilter('archived_at', null)
-          .order('name');
-      final routes = await widget.client
-          .from('routes')
-          .select('id, name, origin, destination, is_active')
-          .order('name');
-      final employees = await widget.client
-          .from('employees')
-          .select(
-            'id, company_id, employee_number, identification_number, phone, '
-            'email, invitation_status, invitation_sent_at, full_name, '
-            'is_active, qr_token, archived_at',
-          )
-          .isFilter('archived_at', null)
-          .order('full_name');
-      final dayRange = dashboardDayRange(DateTime.now());
-      final tripsToday = await widget.client
-          .from('trips')
-          .select('id')
-          .gte('occurred_at', dayRange.start.toUtc().toIso8601String())
-          .lt('occurred_at', dayRange.endExclusive.toUtc().toIso8601String())
-          .limit(1)
-          .count(CountOption.exact);
-      final usersResponse = await widget.client.functions.invoke(
-        'admin-users',
-        body: {'action': 'list'},
-      );
-      if (usersResponse.data is! Map ||
-          (usersResponse.data as Map)['users'] is! List) {
-        throw const FormatException('La respuesta de usuarios no es válida.');
-      }
-      final usersData = Map<String, dynamic>.from(usersResponse.data as Map);
-      final users = List<Map<String, dynamic>>.from(
-        (usersData['users'] as List).map(
-          (user) => Map<String, dynamic>.from(user as Map),
-        ),
-      );
-
+      final data = await AdminService(widget.client).loadDashboardData();
       if (!mounted) return;
       setState(() {
-        _companies = List<Map<String, dynamic>>.from(companies);
-        _employees = List<Map<String, dynamic>>.from(employees);
-        _routes = List<Map<String, dynamic>>.from(routes);
-        _users = users;
-        _tripsToday = tripsToday.count;
+        _companies = data.companies;
+        _employees = data.employees;
+        _routes = data.routes;
+        _users = data.users;
+        _tripsToday = data.tripsToday;
         _isLoading = false;
       });
     } on PostgrestException catch (error) {
@@ -229,7 +190,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       );
       if (!sent) {
         _showError(
-          'El pasajero quedó guardado, pero no se pudo enviar la invitación. Puedes reenviarla desde su ficha.',
+          'El pasajero quedÃ³ guardado, pero no se pudo enviar la invitaciÃ³n. Puedes reenviarla desde su ficha.',
         );
       }
     }
@@ -263,14 +224,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           .from('employees')
           .update({'invitation_status': 'failed'})
           .eq('id', employeeId);
-      _showError('Invitación no enviada: ${error.toString()}');
+      _showError('InvitaciÃ³n no enviada: ${error.toString()}');
       return false;
     } on FormatException catch (error) {
       await widget.client
           .from('employees')
           .update({'invitation_status': 'failed'})
           .eq('id', employeeId);
-      _showError('Invitación no enviada: ${error.message}');
+      _showError('InvitaciÃ³n no enviada: ${error.message}');
       return false;
     }
   }
@@ -284,7 +245,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     }
     if (email == null || email.trim().isEmpty) {
       _showError(
-        'Agrega un correo electrónico al pasajero antes de invitarlo.',
+        'Agrega un correo electrÃ³nico al pasajero antes de invitarlo.',
       );
       return;
     }
@@ -295,7 +256,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       fullName: passenger['full_name'] as String,
     );
     if (sent) {
-      _showError('Invitación enviada a $email.');
+      _showError('InvitaciÃ³n enviada a $email.');
       await _loadData();
     }
   }
@@ -351,7 +312,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       for (final error in errors.take(3)) {
         summary.write('\n$error');
       }
-      if (errors.length > 3) summary.write('\nY ${errors.length - 3} más.');
+      if (errors.length > 3) summary.write('\nY ${errors.length - 3} mÃ¡s.');
     }
     return summary.toString();
   }
@@ -377,7 +338,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Future<void> _showEmployeeDialog([Map<String, dynamic>? employee]) async {
     await showDialog<void>(
       context: context,
-      builder: (context) => _EmployeeDialog(
+      builder: (context) => EmployeeDialog(
         employee: employee,
         companies: _companies,
         canChangeCompany:
@@ -403,7 +364,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Future<void> _showEmployeeQr(Map<String, dynamic> employee) async {
     final token = employee['qr_token'] as String?;
     if (token == null || token.isEmpty) {
-      _showError('Este pasajero todavía no tiene un QR asignado.');
+      _showError('Este pasajero todavÃ­a no tiene un QR asignado.');
       return;
     }
     await showDialog<void>(
@@ -420,7 +381,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Código ${employee['employee_number']}',
+              'CÃ³digo ${employee['employee_number']}',
               style: Theme.of(dialogContext).textTheme.bodyMedium
                   ?.copyWith(color: AppColors.mutedText),
             ),
@@ -442,7 +403,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             const SizedBox(height: AppSpacing.md),
             const Text(
               'El QR identifica al pasajero y su empresa sin exponer sus datos personales. '
-              'No lo compartas públicamente.',
+              'No lo compartas pÃºblicamente.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.mutedText),
             ),
@@ -470,7 +431,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       await _loadData();
     } on PostgrestException catch (error) {
       final message = error.code == '23505'
-          ? 'No se puede activar: ya existe un pasajero con ese código en la empresa.'
+          ? 'No se puede activar: ya existe un pasajero con ese cÃ³digo en la empresa.'
           : error.message;
       _showError('No se pudo actualizar el pasajero: $message');
     }
@@ -555,8 +516,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text('Eliminar $label'),
         content: Text(
-          'Se desactivará “$name” y dejará de estar disponible. '
-          'Se conservará el historial de traslados.',
+          'Se desactivarÃ¡ â€œ$nameâ€ y dejarÃ¡ de estar disponible. '
+          'Se conservarÃ¡ el historial de traslados.',
         ),
         actions: [
           TextButton(
@@ -581,9 +542,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       }
       if (mounted) {
         final notice = switch (kind) {
-          'company' => 'Empresa eliminada. El historial se conservó.',
-          'passenger' => 'Pasajero eliminado. El historial se conservó.',
-          _ => 'Usuario eliminado. El historial se conservó.',
+          'company' => 'Empresa eliminada. El historial se conservÃ³.',
+          'passenger' => 'Pasajero eliminado. El historial se conservÃ³.',
+          _ => 'Usuario eliminado. El historial se conservÃ³.',
         };
         _showNotice(notice);
       }
@@ -680,7 +641,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Future<void> _showCompanyDialog([Map<String, dynamic>? company]) async {
     await showDialog<void>(
       context: context,
-      builder: (context) => _CompanyDialog(
+      builder: (context) => CompanyDialog(
         company: company,
         onSave: (name, cutoff, isActive) =>
             _saveCompany(company, name, cutoff, isActive),
@@ -691,7 +652,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Future<void> _showRouteDialog([Map<String, dynamic>? route]) async {
     await showDialog<void>(
       context: context,
-      builder: (context) => _RouteDialog(
+      builder: (context) => RouteDialog(
         route: route,
         onSave: (name, origin, destination, isActive) =>
             _saveRoute(route, name, origin, destination, isActive),
@@ -705,7 +666,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         .toList();
     await showDialog<void>(
       context: context,
-      builder: (context) => _UserDialog(
+      builder: (context) => UserDialog(
         user: user,
         companies: activeCompanies,
         employees: _employees,
@@ -727,7 +688,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     try {
       await widget.client.auth.signOut();
     } on AuthException catch (error) {
-      _showError('No se pudo cerrar sesión: ${error.message}');
+      _showError('No se pudo cerrar sesiÃ³n: ${error.message}');
     }
   }
 
@@ -738,7 +699,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Expanded(
             child: _companies.isEmpty
                 ? const AppStatePanel(
-                    title: 'Aún no hay empresas',
+                    title: 'AÃºn no hay empresas',
                     message: 'Agrega una empresa para comenzar a organizar el servicio.',
                     icon: Icons.business_outlined,
                   )
@@ -762,7 +723,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           subtitle: Text(
                             'Cierre de solicitudes: '
                             '${(company['request_cutoff_time'] as String).substring(0, 5)}'
-                            '${active ? '' : ' · Inactiva'}',
+                            '${active ? '' : ' Â· Inactiva'}',
                           ),
                           trailing: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -815,12 +776,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   controller: _employeeSearchController,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    labelText: 'Buscar pasajero por nombre, código o empresa',
+                    labelText: 'Buscar pasajero por nombre, cÃ³digo o empresa',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _employeeSearchController.text.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Limpiar búsqueda',
+                            tooltip: 'Limpiar bÃºsqueda',
                             onPressed: () {
                               _employeeSearchController.clear();
                               setState(() {});
@@ -837,7 +798,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 ? Center(
                     child: Text(
                       _employees.isEmpty
-                          ? 'Todavía no hay pasajeros.'
+                          ? 'TodavÃ­a no hay pasajeros.'
                           : 'No hay pasajeros que coincidan con los filtros.',
                     ),
                   )
@@ -858,19 +819,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           'not_invited';
                       final email = employee['email'] as String?;
                       final invitationLabel = invitationStatus == 'sent'
-                          ? 'Invitación enviada a $email'
+                          ? 'InvitaciÃ³n enviada a $email'
                           : _employeeHasLogin(employee['id'] as String)
                           ? 'Cuenta activada'
                           : invitationStatus == 'failed'
-                          ? 'Invitación fallida · revisar correo'
+                          ? 'InvitaciÃ³n fallida Â· revisar correo'
                           : email == null || email.isEmpty
-                          ? 'Sin correo de invitación'
+                          ? 'Sin correo de invitaciÃ³n'
                           : 'Listo para invitar';
                       final identification =
                           employee['identification_number'] as String?;
                       final passengerId = identification?.isNotEmpty == true
                           ? identification!
-                          : employee['employee_number'] as String? ?? '—';
+                          : employee['employee_number'] as String? ?? 'â€”';
                       final passengerCard = Card(
                         child: ExpansionTile(
                           leading: CircleAvatar(
@@ -936,7 +897,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             const SizedBox(height: AppSpacing.xs),
                             _passengerMeta(
                               Icons.badge_outlined,
-                              'N.º empleado: ${employee['employee_number'] ?? '—'}',
+                              'N.Âº empleado: ${employee['employee_number'] ?? 'â€”'}',
                             ),
                             if ((employee['phone'] as String? ?? '')
                                 .isNotEmpty) ...[
@@ -986,7 +947,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                       employee['id'] as String,
                                     ))
                                   IconButton(
-                                    tooltip: 'Enviar o reintentar invitación',
+                                    tooltip: 'Enviar o reintentar invitaciÃ³n',
                                     onPressed:
                                         !active ||
                                             email == null ||
@@ -1092,7 +1053,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final now = DateTime.now();
     final dateLabel = MaterialLocalizations.of(context).formatMediumDate(now);
     final greeting = switch (now.hour) {
-      < 12 => 'Buenos días',
+      < 12 => 'Buenos dÃ­as',
       < 19 => 'Buenas tardes',
       _ => 'Buenas noches',
     };
@@ -1129,7 +1090,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         ),
         const SizedBox(height: AppSpacing.xxl),
         Text(
-          'Pendiente de atención',
+          'Pendiente de atenciÃ³n',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -1140,7 +1101,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     Icons.check_circle_outline_rounded,
                     color: AppColors.green,
                   ),
-                  title: Text('Todo está al día'),
+                  title: Text('Todo estÃ¡ al dÃ­a'),
                 )
               : Column(
                   children: [
@@ -1240,7 +1201,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Expanded(
             child: _users.isEmpty
                 ? const AppStatePanel(
-                    title: 'Aún no hay usuarios',
+                    title: 'AÃºn no hay usuarios',
                     message:
                         'Invita a una persona para darle acceso al sistema.',
                     icon: Icons.people_outline_rounded,
@@ -1292,12 +1253,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             fullName?.isNotEmpty == true ? fullName! : email,
                           ),
                           subtitle: Text(
-                            '$email\n$roleLabel · $companyName'
+                            '$email\n$roleLabel Â· $companyName'
                             '${profile == null
                                 ? ''
                                 : active
                                 ? ''
-                                : ' · Inactivo'}',
+                                : ' Â· Inactivo'}',
                           ),
                           isThreeLine: true,
                           trailing: IconButton(
@@ -1343,7 +1304,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Expanded(
             child: _routes.isEmpty
                 ? const AppStatePanel(
-                    title: 'Aún no hay rutas',
+                    title: 'AÃºn no hay rutas',
                     message: 'Crea una ruta para habilitarla en los traslados.',
                     icon: Icons.alt_route_rounded,
                   )
@@ -1360,8 +1321,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ),
                           title: Text(route['name'] as String),
                           subtitle: Text(
-                            '${route['origin']} → ${route['destination']}'
-                            '${active ? '' : ' · Inactiva'}',
+                            '${route['origin']} â†’ ${route['destination']}'
+                            '${active ? '' : ' Â· Inactiva'}',
                           ),
                           trailing: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1469,8 +1430,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       children: [
                         Text(
                           widget.isGlobalAdmin
-                              ? 'Administración global'
-                              : 'Administración de empresa',
+                              ? 'AdministraciÃ³n global'
+                              : 'AdministraciÃ³n de empresa',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: AppColors.mutedText),
                         ),
@@ -1527,7 +1488,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 leading: const Icon(Icons.door_front_door_outlined),
-                title: const Text('Cerrar sesión'),
+                title: const Text('Cerrar sesiÃ³n'),
                 onTap: () {
                   if (drawer) Navigator.of(context).pop();
                   unawaited(_signOut());
@@ -1550,8 +1511,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         body: AppStatePanel(
           title: 'Historial global no disponible',
           message:
-              'El historial actual está limitado a cada empresa. '
-              'No se ha añadido una vista global de traslados.',
+              'El historial actual estÃ¡ limitado a cada empresa. '
+              'No se ha aÃ±adido una vista global de traslados.',
           icon: Icons.route_outlined,
         ),
       ),
@@ -1569,7 +1530,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           title: 'Reportes independientes no disponibles',
           message:
               'Puedes filtrar los traslados y exportarlos a CSV desde la '
-              'sección Traslados.',
+              'secciÃ³n Traslados.',
           icon: Icons.bar_chart_outlined,
         ),
       ),
@@ -1582,7 +1543,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     if (_isLoading) {
       return const Scaffold(
         body: AppStatePanel(
-          title: 'Cargando administración',
+          title: 'Cargando administraciÃ³n',
           message: 'Estamos preparando los datos de tu empresa.',
           icon: Icons.dashboard_outlined,
           isLoading: true,
@@ -1591,9 +1552,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     }
     if (_loadError != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Administración global')),
+        appBar: AppBar(title: const Text('AdministraciÃ³n global')),
         body: AppStatePanel(
-          title: 'No se pudo cargar la administración',
+          title: 'No se pudo cargar la administraciÃ³n',
           message: _loadError!,
           icon: Icons.error_outline_rounded,
           actionLabel: 'Reintentar',
@@ -1685,803 +1646,3 @@ class _AdminDestination {
   final IconData icon;
 }
 
-class _CompanyDialog extends StatefulWidget {
-  const _CompanyDialog({required this.company, required this.onSave});
-
-  final Map<String, dynamic>? company;
-  final Future<void> Function(String name, String cutoff, bool isActive) onSave;
-
-  @override
-  State<_CompanyDialog> createState() => _CompanyDialogState();
-}
-
-class _CompanyDialogState extends State<_CompanyDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _cutoffController;
-  late bool _isActive;
-  bool _isSaving = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(
-      text: widget.company?['name'] as String? ?? '',
-    );
-    final cutoff = widget.company?['request_cutoff_time'] as String?;
-    _cutoffController = TextEditingController(
-      text: cutoff == null ? '18:00' : cutoff.substring(0, 5),
-    );
-    _isActive = widget.company?['is_active'] as bool? ?? true;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _cutoffController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _isSaving = true;
-      _error = null;
-    });
-    try {
-      await widget.onSave(
-        _nameController.text.trim(),
-        _cutoffController.text.trim(),
-        _isActive,
-      );
-      if (mounted) Navigator.pop(context);
-    } on PostgrestException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.message;
-          _isSaving = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.company == null ? 'Nueva empresa' : 'Editar empresa'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _nameController,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Nombre'),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Campo requerido'
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _cutoffController,
-              keyboardType: TextInputType.datetime,
-              decoration: const InputDecoration(
-                labelText: 'Hora límite',
-                hintText: '18:00',
-              ),
-              validator: (value) =>
-                  value != null &&
-                      RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(value)
-                  ? null
-                  : 'Usa el formato HH:MM',
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Empresa activa'),
-              value: _isActive,
-              onChanged: (value) => setState(() => _isActive = value),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving ? null : _save,
-          child: _isSaving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Guardar'),
-        ),
-      ],
-    );
-  }
-}
-
-class _RouteDialog extends StatefulWidget {
-  const _RouteDialog({required this.route, required this.onSave});
-
-  final Map<String, dynamic>? route;
-  final Future<void> Function(
-    String name,
-    String origin,
-    String destination,
-    bool isActive,
-  )
-  onSave;
-
-  @override
-  State<_RouteDialog> createState() => _RouteDialogState();
-}
-
-class _RouteDialogState extends State<_RouteDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _originController;
-  late final TextEditingController _destinationController;
-  late bool _isActive;
-  bool _isSaving = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(
-      text: widget.route?['name'] as String? ?? '',
-    );
-    _originController = TextEditingController(
-      text: widget.route?['origin'] as String? ?? '',
-    );
-    _destinationController = TextEditingController(
-      text: widget.route?['destination'] as String? ?? '',
-    );
-    _isActive = widget.route?['is_active'] as bool? ?? true;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _originController.dispose();
-    _destinationController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _isSaving = true;
-      _error = null;
-    });
-    try {
-      await widget.onSave(
-        _nameController.text.trim(),
-        _originController.text.trim(),
-        _destinationController.text.trim(),
-        _isActive,
-      );
-      if (mounted) Navigator.pop(context);
-    } on PostgrestException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.message;
-          _isSaving = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.route == null ? 'Nueva ruta' : 'Editar ruta'),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _requiredField(_nameController, 'Nombre'),
-              const SizedBox(height: 12),
-              _requiredField(_originController, 'Origen'),
-              const SizedBox(height: 12),
-              _requiredField(_destinationController, 'Destino'),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Ruta activa'),
-                value: _isActive,
-                onChanged: (value) => setState(() => _isActive = value),
-              ),
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving ? null : _save,
-          child: _isSaving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Guardar'),
-        ),
-      ],
-    );
-  }
-
-  Widget _requiredField(TextEditingController controller, String label) {
-    return TextFormField(
-      controller: controller,
-      decoration: InputDecoration(labelText: label),
-      validator: (value) =>
-          value == null || value.trim().isEmpty ? 'Campo requerido' : null,
-    );
-  }
-}
-
-class _UserDialog extends StatefulWidget {
-  const _UserDialog({
-    required this.user,
-    required this.companies,
-    required this.employees,
-    required this.onSave,
-  });
-
-  final Map<String, dynamic>? user;
-  final List<Map<String, dynamic>> companies;
-  final List<Map<String, dynamic>> employees;
-  final Future<void> Function(
-    String email,
-    String fullName,
-    String companyId,
-    String role,
-    String? employeeId,
-    bool isActive,
-  )
-  onSave;
-
-  @override
-  State<_UserDialog> createState() => _UserDialogState();
-}
-
-class _UserDialogState extends State<_UserDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _emailController;
-  late final TextEditingController _nameController;
-  String? _companyId;
-  String? _employeeId;
-  String _role = 'operator';
-  bool _isActive = true;
-  bool _isSaving = false;
-  String? _error;
-
-  Map<String, dynamic>? get _profile {
-    final value = widget.user?['profile'];
-    return value == null ? null : Map<String, dynamic>.from(value as Map);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _emailController = TextEditingController(
-      text: widget.user?['email'] as String? ?? '',
-    );
-    _nameController = TextEditingController(
-      text: _profile?['full_name'] as String? ?? '',
-    );
-    final profileCompanyId = _profile?['company_id'] as String?;
-    if (profileCompanyId != null) {
-      _companyId =
-          widget.companies.any((company) => company['id'] == profileCompanyId)
-          ? profileCompanyId
-          : null;
-    } else {
-      _companyId = widget.companies.isEmpty
-          ? null
-          : widget.companies.first['id'] as String;
-    }
-    final role = _profile?['role'] as String?;
-    if (role == 'operator' || role == 'admin' || role == 'employee') {
-      _role = role!;
-    }
-    _employeeId = _profile?['employee_id'] as String?;
-    _isActive = _profile?['is_active'] as bool? ?? true;
-  }
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate() ||
-        _companyId == null ||
-        widget.companies.isEmpty ||
-        (_role == 'employee' && _employeeId == null)) {
-      return;
-    }
-    setState(() {
-      _isSaving = true;
-      _error = null;
-    });
-    try {
-      await widget.onSave(
-        _emailController.text.trim(),
-        _nameController.text.trim(),
-        _companyId!,
-        _role,
-        _role == 'employee' ? _employeeId : null,
-        _isActive,
-      );
-      if (mounted) Navigator.pop(context);
-    } on FunctionException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.toString();
-          _isSaving = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isInvite = widget.user == null;
-    final currentCompanyId = _profile?['company_id'] as String?;
-    final currentCompanyUnavailable =
-        currentCompanyId != null &&
-        !widget.companies.any((company) => company['id'] == currentCompanyId);
-    final availableEmployees = widget.employees
-        .where(
-          (employee) =>
-              employee['company_id'] == _companyId &&
-              employee['is_active'] == true,
-        )
-        .toList();
-    return AlertDialog(
-      title: Text(isInvite ? 'Invitar usuario' : 'Perfil de usuario'),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isInvite)
-                TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Correo'),
-                  validator: (value) =>
-                      value != null &&
-                          RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                              .hasMatch(value.trim())
-                      ? null
-                      : 'Escribe un correo válido',
-                )
-              else
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(_emailController.text),
-                ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(labelText: 'Nombre completo'),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Campo requerido'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _companyId,
-                decoration: const InputDecoration(labelText: 'Empresa'),
-                items: widget.companies
-                    .map(
-                      (company) => DropdownMenuItem(
-                        value: company['id'] as String,
-                        child: Text(company['name'] as String),
-                      ),
-                    )
-                    .toList(),
-                onChanged: widget.companies.isEmpty
-                    ? null
-                    : (value) => setState(() {
-                        _companyId = value;
-                        if (!_isEmployeeAvailable(value, _employeeId)) {
-                          _employeeId = null;
-                        }
-                      }),
-                validator: (value) =>
-                    value == null ? 'Selecciona una empresa activa' : null,
-              ),
-              if (currentCompanyUnavailable)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'La empresa actual no está activa. Selecciona una empresa activa.',
-                  ),
-                ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _role,
-                decoration: const InputDecoration(labelText: 'Rol'),
-                items: const [
-                  DropdownMenuItem(value: 'operator', child: Text('Operador')),
-                  DropdownMenuItem(
-                    value: 'admin',
-                    child: Text('Administrador'),
-                  ),
-                  DropdownMenuItem(value: 'employee', child: Text('Pasajero')),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _role = value;
-                      if (value != 'employee') _employeeId = null;
-                    });
-                  }
-                },
-              ),
-              if (_role == 'employee') ...[
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue:
-                      availableEmployees.any(
-                        (employee) => employee['id'] == _employeeId,
-                      )
-                      ? _employeeId
-                      : null,
-                  decoration: const InputDecoration(labelText: 'Pasajero'),
-                  items: availableEmployees
-                      .map(
-                        (employee) => DropdownMenuItem(
-                          value: employee['id'] as String,
-                          child: Text(
-                            '${employee['full_name']} · '
-                            '${employee['employee_number']}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: availableEmployees.isEmpty
-                      ? null
-                      : (value) => setState(() => _employeeId = value),
-                  validator: (value) =>
-                      value == null ? 'Selecciona un pasajero activo' : null,
-                ),
-                if (availableEmployees.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('No hay pasajeros activos en esta empresa.'),
-                  ),
-              ],
-              if (!isInvite)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Perfil activo'),
-                  value: _isActive,
-                  onChanged: (value) => setState(() => _isActive = value),
-                ),
-              if (widget.companies.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text(
-                    'Crea una empresa activa antes de invitar usuarios.',
-                  ),
-                ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving || widget.companies.isEmpty ? null : _save,
-          child: _isSaving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(isInvite ? 'Enviar invitación' : 'Guardar'),
-        ),
-      ],
-    );
-  }
-
-  bool _isEmployeeAvailable(String? companyId, String? employeeId) {
-    if (companyId == null || employeeId == null) return false;
-    return widget.employees.any(
-      (employee) =>
-          employee['id'] == employeeId &&
-          employee['company_id'] == companyId &&
-          employee['is_active'] == true,
-    );
-  }
-}
-
-class _EmployeeDialog extends StatefulWidget {
-  const _EmployeeDialog({
-    required this.employee,
-    required this.companies,
-    required this.canChangeCompany,
-    required this.canChangeEmail,
-    required this.onSave,
-  });
-
-  final Map<String, dynamic>? employee;
-  final List<Map<String, dynamic>> companies;
-  final bool canChangeCompany;
-  final bool canChangeEmail;
-  final Future<void> Function(
-    String companyId,
-    String employeeNumber,
-    String identificationNumber,
-    String phone,
-    String email,
-    String fullName,
-    bool isActive,
-  )
-  onSave;
-
-  @override
-  State<_EmployeeDialog> createState() => _EmployeeDialogState();
-}
-
-class _EmployeeDialogState extends State<_EmployeeDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _numberController;
-  late final TextEditingController _identificationController;
-  late final TextEditingController _phoneController;
-  late final TextEditingController _emailController;
-  late final TextEditingController _nameController;
-  String? _companyId;
-  late bool _isActive;
-  bool _isSaving = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _numberController = TextEditingController(
-      text: widget.employee?['employee_number'] as String? ?? '',
-    );
-    _identificationController = TextEditingController(
-      text: widget.employee?['identification_number'] as String? ?? '',
-    );
-    _phoneController = TextEditingController(
-      text: widget.employee?['phone'] as String? ?? '',
-    );
-    _emailController = TextEditingController(
-      text: widget.employee?['email'] as String? ?? '',
-    );
-    _nameController = TextEditingController(
-      text: widget.employee?['full_name'] as String? ?? '',
-    );
-    final existingCompanyId = widget.employee?['company_id'] as String?;
-    if (existingCompanyId != null &&
-        widget.companies.any((company) => company['id'] == existingCompanyId)) {
-      _companyId = existingCompanyId;
-    } else {
-      final activeCompanies = widget.companies.where(
-        (company) => company['is_active'] == true,
-      );
-      _companyId = activeCompanies.isEmpty
-          ? null
-          : activeCompanies.first['id'] as String;
-    }
-    _isActive = widget.employee?['is_active'] as bool? ?? true;
-  }
-
-  @override
-  void dispose() {
-    _numberController.dispose();
-    _identificationController.dispose();
-    _phoneController.dispose();
-    _emailController.dispose();
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate() || _companyId == null) return;
-    final number = _numberController.text.trim();
-    final identification = _identificationController.text.trim();
-    if (number.isEmpty && identification.isEmpty) {
-      setState(
-        () => _error = 'Escribe el número de empleado o la identificación.',
-      );
-      return;
-    }
-    final email = _emailController.text.trim();
-    if (email.isNotEmpty &&
-        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      setState(() => _error = 'Escribe un correo electrónico válido.');
-      return;
-    }
-    setState(() {
-      _isSaving = true;
-      _error = null;
-    });
-    try {
-      await widget.onSave(
-        _companyId!,
-        number.isEmpty ? identification : number,
-        identification,
-        _phoneController.text.trim(),
-        email,
-        _nameController.text.trim(),
-        _isActive,
-      );
-      if (mounted) Navigator.pop(context);
-    } on PostgrestException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.code == '23505'
-              ? 'Ya existe un pasajero activo con ese código en esta empresa.'
-              : error.code == '23503'
-              ? 'No se puede cambiar la empresa de un pasajero con cuenta vinculada.'
-              : error.message;
-          _isSaving = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final currentCompanyId = widget.employee?['company_id'] as String?;
-    final availableCompanies = widget.companies.where(
-      (company) =>
-          company['is_active'] == true || company['id'] == currentCompanyId,
-    );
-    return AlertDialog(
-      title: Text(
-        widget.employee == null ? 'Nuevo pasajero' : 'Editar pasajero',
-      ),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: _companyId,
-                decoration: const InputDecoration(labelText: 'Empresa'),
-                items: availableCompanies
-                    .map(
-                      (company) => DropdownMenuItem(
-                        value: company['id'] as String,
-                        child: Text(company['name'] as String),
-                      ),
-                    )
-                    .toList(),
-                onChanged: widget.canChangeCompany
-                    ? (value) => setState(() => _companyId = value)
-                    : null,
-                validator: (value) =>
-                    value == null ? 'Selecciona una empresa activa.' : null,
-              ),
-              if (!widget.canChangeCompany)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'La empresa no se puede cambiar mientras el pasajero tenga una cuenta vinculada.',
-                  ),
-                ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _numberController,
-                decoration: const InputDecoration(
-                  labelText: 'Número de empleado o código',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _identificationController,
-                decoration: const InputDecoration(
-                  labelText: 'Número de identificación',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Teléfono'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _emailController,
-                readOnly: !widget.canChangeEmail,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Correo electrónico para la invitación',
-                  helperText:
-                      'Si agregas un correo, enviaremos una invitación.',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(labelText: 'Nombre completo'),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Escribe el nombre del pasajero.'
-                    : null,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Pasajero activo'),
-                value: _isActive,
-                onChanged: (value) => setState(() => _isActive = value),
-              ),
-              const Text(
-                'Al desactivar, se conserva el historial de traslados.',
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving || widget.companies.isEmpty ? null : _save,
-          child: _isSaving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Guardar'),
-        ),
-      ],
-    );
-  }
-}

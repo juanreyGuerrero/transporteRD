@@ -5,10 +5,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/profile_service.dart';
+import '../services/support_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
-
-const _supportBucket = 'support-attachments';
 
 class SupportCenterScreen extends StatefulWidget {
   const SupportCenterScreen({
@@ -61,11 +61,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
       return;
     }
     try {
-      final profile = await widget.client
-          .from('profiles')
-          .select('id, company_id, employee_id, role, is_active')
-          .eq('id', user.id)
-          .maybeSingle();
+      final profile = await ProfileService(widget.client).fetchProfile(user.id);
       final companyId = profile?['company_id'] as String?;
       final employeeId = profile?['employee_id'] as String?;
       final role = profile?['role'] as String?;
@@ -84,40 +80,19 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
         return;
       }
 
-      var caseQuery = widget.client
-          .from('support_cases')
-          .select(
-            'id, company_id, trip_id, employee_id, passenger_profile_id, '
-            'assigned_to, subject, description, status, created_at',
-          );
-      caseQuery = widget.operatorMode
-          ? caseQuery.eq('company_id', companyId)
-          : caseQuery.eq('passenger_profile_id', user.id);
-      final cases = List<Map<String, dynamic>>.from(
-        await caseQuery.order('created_at', ascending: false),
+      final supportService = SupportService(widget.client);
+      final cases = await supportService.fetchCases(
+        operatorMode: widget.operatorMode,
+        companyId: companyId,
+        profileId: user.id,
       );
 
       List<Map<String, dynamic>> trips = [];
       Map<String, Map<String, dynamic>> employees = {};
       if (widget.operatorMode) {
-        final rows = await widget.client
-            .from('employees')
-            .select('id, full_name, employee_number')
-            .eq('company_id', companyId);
-        employees = {
-          for (final row in rows)
-            row['id'] as String: Map<String, dynamic>.from(row),
-        };
+        employees = await supportService.fetchEmployeesMap(companyId);
       } else {
-        final rows = await widget.client
-            .from('trips')
-            .select('id, trip_type, occurred_at, destination_label, voided_at')
-            .eq('employee_id', employeeId!)
-            .order('occurred_at', ascending: false)
-            .limit(50);
-        trips = List<Map<String, dynamic>>.from(rows)
-            .where((trip) => trip['voided_at'] == null)
-            .toList();
+        trips = await supportService.fetchReportableTrips(employeeId!);
       }
       if (!mounted) return;
       setState(() {
@@ -384,14 +359,14 @@ class _NewSupportCaseScreenState extends State<NewSupportCaseScreen> {
     if (!_formKey.currentState!.validate() || _tripId == null) return;
     setState(() => _saving = true);
     try {
-      await widget.client.from('support_cases').insert({
-        'company_id': widget.companyId,
-        'trip_id': _tripId,
-        'employee_id': widget.employeeId,
-        'passenger_profile_id': widget.profileId,
-        'subject': _subject.text.trim(),
-        'description': _description.text.trim(),
-      });
+      await SupportService(widget.client).createCase(
+        companyId: widget.companyId,
+        tripId: _tripId!,
+        employeeId: widget.employeeId,
+        profileId: widget.profileId,
+        subject: _subject.text.trim(),
+        description: _description.text.trim(),
+      );
       if (!mounted) return;
       Navigator.pop(context, true);
     } on PostgrestException catch (error) {
@@ -556,16 +531,10 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
 
   Future<void> _loadMessages() async {
     try {
-      final rows = await widget.client
-          .from('support_messages')
-          .select(
-            'id, sender_profile_id, body, attachment_path, attachment_name, created_at',
-          )
-          .eq('case_id', _caseId)
-          .order('created_at');
+      final rows = await SupportService(widget.client).fetchMessages(_caseId);
       if (!mounted) return;
       setState(() {
-        _messages = List<Map<String, dynamic>>.from(rows);
+        _messages = rows;
         _loading = false;
       });
     } on PostgrestException catch (error) {
@@ -615,35 +584,24 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
     final file = _attachment;
     if (_sending || (body.isEmpty && file == null)) return;
     setState(() => _sending = true);
-    String? path;
-    String? contentType;
     try {
+      Uint8List? bytes;
+      String? contentType;
       if (file != null) {
-        final bytes = _attachmentBytes;
+        bytes = _attachmentBytes;
         if (bytes == null) {
           throw const FormatException('No se pudo leer la imagen.');
         }
         contentType = _mimeType(file);
-        final safeName = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-        path =
-            '$_caseId/${widget.client.auth.currentUser!.id}/'
-            '${DateTime.now().microsecondsSinceEpoch}_$safeName';
-        await widget.client.storage
-            .from(_supportBucket)
-            .uploadBinary(
-              path,
-              bytes,
-              fileOptions: FileOptions(contentType: contentType, upsert: false),
-            );
       }
-      await widget.client.from('support_messages').insert({
-        'case_id': _caseId,
-        'sender_profile_id': widget.client.auth.currentUser!.id,
-        'body': body.isEmpty ? null : body,
-        'attachment_path': path,
-        'attachment_name': file?.name,
-        'content_type': contentType,
-      });
+      await SupportService(widget.client).sendMessage(
+        caseId: _caseId,
+        senderProfileId: widget.client.auth.currentUser!.id,
+        body: body,
+        attachmentBytes: bytes,
+        attachmentName: file?.name,
+        contentType: contentType,
+      );
       if (!mounted) return;
       _message.clear();
       setState(() {
@@ -652,9 +610,6 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
       });
       await _loadMessages();
     } on PostgrestException catch (error) {
-      if (path != null) {
-        await widget.client.storage.from(_supportBucket).remove([path]);
-      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('No se pudo enviar: ${error.message}')),
@@ -679,7 +634,7 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
   }
 
   Future<String> _signedImageUrl(String path) =>
-      widget.client.storage.from(_supportBucket).createSignedUrl(path, 600);
+      SupportService(widget.client).signedImageUrl(path);
 
   @override
   Widget build(BuildContext context) {
