@@ -249,7 +249,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       );
       if (!sent) {
         _showError(
-          'El pasajero quedÃ³ guardado, pero no se pudo enviar la invitaciÃ³n. Puedes reenviarla desde su ficha.',
+          'El pasajero quedó guardado, pero no se pudo enviar la invitación. Puedes reenviarla desde su ficha.',
         );
       }
     }
@@ -283,14 +283,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           .from('employees')
           .update({'invitation_status': 'failed'})
           .eq('id', employeeId);
-      _showError('InvitaciÃ³n no enviada: ${error.toString()}');
+      _showError('Invitación no enviada: ${error.toString()}');
       return false;
     } on FormatException catch (error) {
       await widget.client
           .from('employees')
           .update({'invitation_status': 'failed'})
           .eq('id', employeeId);
-      _showError('InvitaciÃ³n no enviada: ${error.message}');
+      _showError('Invitación no enviada: ${error.message}');
       return false;
     }
   }
@@ -304,7 +304,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     }
     if (email == null || email.trim().isEmpty) {
       _showError(
-        'Agrega un correo electrÃ³nico al pasajero antes de invitarlo.',
+        'Agrega un correo electrónico al pasajero antes de invitarlo.',
       );
       return;
     }
@@ -315,7 +315,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       fullName: passenger['full_name'] as String,
     );
     if (sent) {
-      _showError('InvitaciÃ³n enviada a $email.');
+      _showError('Invitación enviada a $email.');
       await _loadData();
     }
   }
@@ -371,7 +371,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       for (final error in errors.take(3)) {
         summary.write('\n$error');
       }
-      if (errors.length > 3) summary.write('\nY ${errors.length - 3} mÃ¡s.');
+      if (errors.length > 3) summary.write('\nY ${errors.length - 3} más.');
     }
     return summary.toString();
   }
@@ -423,7 +423,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Future<void> _showEmployeeQr(Map<String, dynamic> employee) async {
     final token = employee['qr_token'] as String?;
     if (token == null || token.isEmpty) {
-      _showError('Este pasajero todavÃ­a no tiene un QR asignado.');
+      _showError('Este pasajero todavía no tiene un QR asignado.');
       return;
     }
     await showDialog<void>(
@@ -440,7 +440,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'CÃ³digo ${employee['employee_number']}',
+              'Código ${employee['employee_number']}',
               style: Theme.of(dialogContext).textTheme.bodyMedium
                   ?.copyWith(color: AppColors.mutedText),
             ),
@@ -462,7 +462,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             const SizedBox(height: AppSpacing.md),
             const Text(
               'El QR identifica al pasajero y su empresa sin exponer sus datos personales. '
-              'No lo compartas pÃºblicamente.',
+              'No lo compartas públicamente.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.mutedText),
             ),
@@ -490,7 +490,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       await _loadData();
     } on PostgrestException catch (error) {
       final message = error.code == '23505'
-          ? 'No se puede activar: ya existe un pasajero con ese cÃ³digo en la empresa.'
+          ? 'No se puede activar: ya existe un pasajero con ese código en la empresa.'
           : error.message;
       _showError('No se pudo actualizar el pasajero: $message');
     }
@@ -575,8 +575,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text('Eliminar $label'),
         content: Text(
-          'Se desactivarÃ¡ â€œ$nameâ€ y dejarÃ¡ de estar disponible. '
-          'Se conservarÃ¡ el historial de traslados.',
+          'Se desactivará “$name” y dejará de estar disponible. '
+          'Se conservará el historial de traslados.',
         ),
         actions: [
           TextButton(
@@ -601,9 +601,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       }
       if (mounted) {
         final notice = switch (kind) {
-          'company' => 'Empresa eliminada. El historial se conservÃ³.',
-          'passenger' => 'Pasajero eliminado. El historial se conservÃ³.',
-          _ => 'Usuario eliminado. El historial se conservÃ³.',
+          'company' => 'Empresa eliminada. El historial se conservó.',
+          'passenger' => 'Pasajero eliminado. El historial se conservó.',
+          _ => 'Usuario eliminado. El historial se conservó.',
         };
         _showNotice(notice);
       }
@@ -747,7 +747,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     try {
       await widget.client.auth.signOut();
     } on AuthException catch (error) {
-      _showError('No se pudo cerrar sesiÃ³n: ${error.message}');
+      _showError('No se pudo cerrar sesión: ${error.message}');
     }
   }
 
@@ -758,7 +758,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Expanded(
             child: _companies.isEmpty
                 ? const AppStatePanel(
-                    title: 'AÃºn no hay empresas',
+                    title: 'Aún no hay empresas',
                     message: 'Agrega una empresa para comenzar a organizar el servicio.',
                     icon: Icons.business_outlined,
                   )
@@ -782,7 +782,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           subtitle: Text(
                             'Cierre de solicitudes: '
                             '${(company['request_cutoff_time'] as String).substring(0, 5)}'
-                            '${active ? '' : ' Â· Inactiva'}',
+                            '${active ? '' : ' · Inactiva'}',
                           ),
                           trailing: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -835,12 +835,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   controller: _employeeSearchController,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    labelText: 'Buscar pasajero por nombre, cÃ³digo o empresa',
+                    labelText: 'Buscar pasajero por nombre, código o empresa',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _employeeSearchController.text.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Limpiar bÃºsqueda',
+                            tooltip: 'Limpiar búsqueda',
                             onPressed: () {
                               _employeeSearchController.clear();
                               setState(() {});
@@ -857,7 +857,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 ? Center(
                     child: Text(
                       _employees.isEmpty
-                          ? 'TodavÃ­a no hay pasajeros.'
+                          ? 'Todavía no hay pasajeros.'
                           : 'No hay pasajeros que coincidan con los filtros.',
                     ),
                   )
@@ -878,19 +878,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           'not_invited';
                       final email = employee['email'] as String?;
                       final invitationLabel = invitationStatus == 'sent'
-                          ? 'InvitaciÃ³n enviada a $email'
+                          ? 'Invitación enviada a $email'
                           : _employeeHasLogin(employee['id'] as String)
                           ? 'Cuenta activada'
                           : invitationStatus == 'failed'
-                          ? 'InvitaciÃ³n fallida Â· revisar correo'
+                          ? 'Invitación fallida · revisar correo'
                           : email == null || email.isEmpty
-                          ? 'Sin correo de invitaciÃ³n'
+                          ? 'Sin correo de invitación'
                           : 'Listo para invitar';
                       final identification =
                           employee['identification_number'] as String?;
                       final passengerId = identification?.isNotEmpty == true
                           ? identification!
-                          : employee['employee_number'] as String? ?? 'â€”';
+                          : employee['employee_number'] as String? ?? '—';
                       final passengerCard = Card(
                         child: ExpansionTile(
                           leading: CircleAvatar(
@@ -956,7 +956,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             const SizedBox(height: AppSpacing.xs),
                             _passengerMeta(
                               Icons.badge_outlined,
-                              'N.Âº empleado: ${employee['employee_number'] ?? 'â€”'}',
+                              'N.º empleado: ${employee['employee_number'] ?? '—'}',
                             ),
                             if ((employee['phone'] as String? ?? '')
                                 .isNotEmpty) ...[
@@ -1006,7 +1006,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                       employee['id'] as String,
                                     ))
                                   IconButton(
-                                    tooltip: 'Enviar o reintentar invitaciÃ³n',
+                                    tooltip: 'Enviar o reintentar invitación',
                                     onPressed:
                                         !active ||
                                             email == null ||
@@ -1112,7 +1112,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final now = DateTime.now();
     final dateLabel = MaterialLocalizations.of(context).formatMediumDate(now);
     final greeting = switch (now.hour) {
-      < 12 => 'Buenos dÃ­as',
+      < 12 => 'Buenos días',
       < 19 => 'Buenas tardes',
       _ => 'Buenas noches',
     };
@@ -1149,7 +1149,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         ),
         const SizedBox(height: AppSpacing.xxl),
         Text(
-          'Pendiente de atenciÃ³n',
+          'Pendiente de atención',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -1160,7 +1160,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     Icons.check_circle_outline_rounded,
                     color: AppColors.green,
                   ),
-                  title: Text('Todo estÃ¡ al dÃ­a'),
+                  title: Text('Todo está al día'),
                 )
               : Column(
                   children: [
@@ -1260,7 +1260,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Expanded(
             child: _users.isEmpty
                 ? const AppStatePanel(
-                    title: 'AÃºn no hay usuarios',
+                    title: 'Aún no hay usuarios',
                     message:
                         'Invita a una persona para darle acceso al sistema.',
                     icon: Icons.people_outline_rounded,
@@ -1312,12 +1312,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             fullName?.isNotEmpty == true ? fullName! : email,
                           ),
                           subtitle: Text(
-                            '$email\n$roleLabel Â· $companyName'
+                            '$email\n$roleLabel · $companyName'
                             '${profile == null
                                 ? ''
                                 : active
                                 ? ''
-                                : ' Â· Inactivo'}',
+                                : ' · Inactivo'}',
                           ),
                           isThreeLine: true,
                           trailing: IconButton(
@@ -1363,7 +1363,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           Expanded(
             child: _routes.isEmpty
                 ? const AppStatePanel(
-                    title: 'AÃºn no hay rutas',
+                    title: 'Aún no hay rutas',
                     message: 'Crea una ruta para habilitarla en los traslados.',
                     icon: Icons.alt_route_rounded,
                   )
@@ -1380,8 +1380,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ),
                           title: Text(route['name'] as String),
                           subtitle: Text(
-                            '${route['origin']} â†’ ${route['destination']}'
-                            '${active ? '' : ' Â· Inactiva'}',
+                            '${route['origin']} → ${route['destination']}'
+                            '${active ? '' : ' · Inactiva'}',
                           ),
                           trailing: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1492,8 +1492,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       children: [
                         Text(
                           widget.isGlobalAdmin
-                              ? 'AdministraciÃ³n global'
-                              : 'AdministraciÃ³n de empresa',
+                              ? 'Administración global'
+                              : 'Administración de empresa',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: AppColors.mutedText),
                         ),
@@ -1550,7 +1550,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 leading: const Icon(Icons.door_front_door_outlined),
-                title: const Text('Cerrar sesiÃ³n'),
+                title: const Text('Cerrar sesión'),
                 onTap: () {
                   if (drawer) Navigator.of(context).pop();
                   unawaited(_signOut());
@@ -1573,8 +1573,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         body: AppStatePanel(
           title: 'Historial global no disponible',
           message:
-              'El historial actual estÃ¡ limitado a cada empresa. '
-              'No se ha aÃ±adido una vista global de traslados.',
+              'El historial actual está limitado a cada empresa. '
+              'No se ha añadido una vista global de traslados.',
           icon: Icons.route_outlined,
         ),
       ),
@@ -1600,7 +1600,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     if (_isLoading) {
       return const Scaffold(
         body: AppStatePanel(
-          title: 'Cargando administraciÃ³n',
+          title: 'Cargando administración',
           message: 'Estamos preparando los datos de tu empresa.',
           icon: Icons.dashboard_outlined,
           isLoading: true,
@@ -1609,9 +1609,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     }
     if (_loadError != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('AdministraciÃ³n global')),
+        appBar: AppBar(title: const Text('Administración global')),
         body: AppStatePanel(
-          title: 'No se pudo cargar la administraciÃ³n',
+          title: 'No se pudo cargar la administración',
           message: _loadError!,
           icon: Icons.error_outline_rounded,
           actionLabel: 'Reintentar',
