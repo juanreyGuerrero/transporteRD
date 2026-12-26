@@ -187,7 +187,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
   Future<void> _openCase(Map<String, dynamic> supportCase) async {
     final isPassenger = !widget.operatorMode;
     final l10n = AppLocalizations.of(context);
-    if (isPassenger && supportCase['status'] != 'chat_open') {
+    if (isPassenger && supportCase['status'] == 'awaiting_response') {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.awaitingDriverResponse)));
       return;
@@ -270,8 +270,12 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
                   final name = employee?['full_name'] as String?;
                   final status = item['status'] as String?;
                   final waiting = status == 'awaiting_response';
+                  final resolved = status == 'resolved';
                   final subtitle = widget.operatorMode
                       ? '${name ?? 'Pasajero'} · ${_tripLabelFromCase(item)}'
+                            '${resolved ? ' · ${l10n.statusResolved}' : ''}'
+                      : resolved
+                      ? l10n.statusResolved
                       : waiting
                       ? 'Enviado · esperando respuesta del conductor'
                       : 'El conductor respondió · toca para abrir el chat';
@@ -510,14 +514,19 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
   Uint8List? _attachmentBytes;
   bool _loading = true;
   bool _sending = false;
+  bool _resolving = false;
+  late String _status;
   RealtimeChannel? _channel;
 
   String get _caseId => widget.supportCase['id'] as String;
+  bool get _isResolved => _status == 'resolved';
 
   @override
   void initState() {
     super.initState();
+    _status = widget.supportCase['status'] as String? ?? 'awaiting_response';
     unawaited(_loadMessages());
+    unawaited(_refreshStatus());
     _channel = widget.client
         .channel('support-chat-$_caseId')
         .onPostgresChanges(
@@ -531,7 +540,74 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
           ),
           callback: (_) => unawaited(_loadMessages()),
         )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'support_cases',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'id',
+            value: _caseId,
+          ),
+          callback: (payload) {
+            final status = payload.newRecord['status'] as String?;
+            if (mounted && status != null) setState(() => _status = status);
+          },
+        )
         .subscribe();
+  }
+
+  Future<void> _refreshStatus() async {
+    try {
+      final status = await SupportService(widget.client)
+          .fetchCaseStatus(_caseId);
+      if (mounted && status != null && !_isResolved) {
+        setState(() => _status = status);
+      }
+    } on PostgrestException {
+      // The send and resolve operations still check the current server status.
+    }
+  }
+
+  Future<void> _resolve() async {
+    if (_resolving || _isResolved) return;
+    final english = AppLocalizations.of(context).isEnglish;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          english ? 'Resolve this problem?' : '¿Resolver este problema?',
+        ),
+        content: Text(
+          english
+              ? 'The chat will be closed and no more messages can be sent.'
+              : 'El chat quedará cerrado y no se podrán enviar más mensajes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(english ? 'Cancel' : 'Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(english ? 'Resolve' : 'Resolver'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _resolving = true);
+    try {
+      await SupportService(widget.client).resolveCase(_caseId);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _resolving = false);
+    }
   }
 
   @override
@@ -608,7 +684,7 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
   Future<void> _send() async {
     final body = _message.text.trim();
     final file = _attachment;
-    if (_sending || (body.isEmpty && file == null)) return;
+    if (_isResolved || _sending || (body.isEmpty && file == null)) return;
     setState(() => _sending = true);
     try {
       Uint8List? bytes;
@@ -787,6 +863,14 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        actions: [
+          if (!_isResolved)
+            TextButton.icon(
+              onPressed: _resolving ? null : _resolve,
+              icon: const Icon(Icons.check_circle_outline_rounded),
+              label: Text(l10n.isEnglish ? 'Resolve' : 'Resolver'),
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -806,100 +890,121 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
                         _chatItem(index, currentId),
                   ),
           ),
-          if (_attachmentBytes != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.memory(
-                      _attachmentBytes!,
-                      width: 52,
-                      height: 52,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const Icon(Icons.image_outlined),
+          if (!_isResolved) ...[
+            if (_attachmentBytes != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.memory(
+                        _attachmentBytes!,
+                        width: 52,
+                        height: 52,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.image_outlined),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _attachment!.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _attachment!.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.isEnglish ? 'Remove image' : 'Quitar imagen',
-                    onPressed: () => setState(() {
-                      _attachment = null;
-                      _attachmentBytes = null;
-                    }),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
+                    IconButton(
+                      tooltip: l10n.isEnglish
+                          ? 'Remove image'
+                          : 'Quitar imagen',
+                      onPressed: () => setState(() {
+                        _attachment = null;
+                        _attachmentBytes = null;
+                      }),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  IconButton(
-                    tooltip: l10n.isEnglish
-                        ? 'Attach image'
-                        : 'Adjuntar imagen',
-                    onPressed: _sending ? null : _pickImage,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _message,
-                      minLines: 1,
-                      maxLines: 4,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: l10n.writeMessageHint,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: const BorderSide(
-                            color: AppColors.mutedGold,
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: l10n.isEnglish
+                          ? 'Attach image'
+                          : 'Adjuntar imagen',
+                      onPressed: _sending ? null : _pickImage,
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _message,
+                        minLines: 1,
+                        maxLines: 4,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(
+                          hintText: l10n.writeMessageHint,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: const BorderSide(
+                              color: AppColors.mutedGold,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: l10n.send,
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      tooltip: l10n.send,
+                      onPressed: _sending ? null : _send,
+                      icon: _sending
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_rounded),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ] else
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.check_circle_outline_rounded,
+                      color: AppColors.green,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(child: Text(l10n.statusResolved)),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

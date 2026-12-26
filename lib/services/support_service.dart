@@ -14,7 +14,9 @@ class SupportService {
     String? companyId,
     required String profileId,
   }) async {
-    var query = _client.from('support_cases').select(
+    var query = _client
+        .from('support_cases')
+        .select(
           'id, company_id, trip_id, employee_id, passenger_profile_id, '
           'assigned_to, subject, description, status, created_at',
         );
@@ -88,6 +90,19 @@ class SupportService {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  Future<String?> fetchCaseStatus(String caseId) async {
+    final row = await _client
+        .from('support_cases')
+        .select('status')
+        .eq('id', caseId)
+        .maybeSingle();
+    return row?['status'] as String?;
+  }
+
+  Future<void> resolveCase(String caseId) async {
+    await _client.rpc('resolve_support_case', params: {'p_case_id': caseId});
+  }
+
   Future<void> sendMessage({
     required String caseId,
     required String senderProfileId,
@@ -100,11 +115,15 @@ class SupportService {
     if (attachmentBytes != null &&
         attachmentName != null &&
         contentType != null) {
-      final safeName =
-          attachmentName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final safeName = attachmentName.replaceAll(
+        RegExp(r'[^a-zA-Z0-9._-]'),
+        '_',
+      );
       path =
           '$caseId/$senderProfileId/${DateTime.now().microsecondsSinceEpoch}_$safeName';
-      await _client.storage.from(bucket).uploadBinary(
+      await _client.storage
+          .from(bucket)
+          .uploadBinary(
             path,
             attachmentBytes,
             fileOptions: FileOptions(contentType: contentType, upsert: false),
