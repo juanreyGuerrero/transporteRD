@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -43,6 +43,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   int _tripsToday = 0;
   bool _isLoading = true;
   String? _loadError;
+  String? _currentUserName;
   ChatNotificationService? _chatNotifications;
 
   @override
@@ -63,12 +64,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Future<void> _initChatNotifications() async {
     final user = widget.client.auth.currentUser;
     if (user == null) return;
-    String? companyId;
-    if (!widget.isGlobalAdmin) {
-      final profile = await ProfileService(widget.client).fetchProfile(user.id);
-      companyId = profile?['company_id'] as String?;
-    }
+    final profile = await ProfileService(widget.client).fetchProfile(user.id);
+    final companyId = profile?['company_id'] as String?;
     if (!mounted) return;
+    final profileName = (profile?['full_name'] as String? ?? '').trim();
+    if (profileName.isNotEmpty) {
+      setState(() => _currentUserName = profileName);
+    }
     final service = ChatNotificationService(
       widget.client,
       userId: user.id,
@@ -1497,6 +1499,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
+                          _currentUserName ??
+                              widget.client.auth.currentUser?.email ??
+                              'Administrador',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        Text(
                           widget.isGlobalAdmin
                               ? 'Administración global'
                               : 'Administración de empresa',
@@ -1712,4 +1722,3 @@ class _AdminDestination {
   final String label;
   final IconData icon;
 }
-

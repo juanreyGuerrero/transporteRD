@@ -8,7 +8,7 @@ class ProfileService {
   Future<Map<String, dynamic>?> fetchProfile(String userId) {
     return _client
         .from('profiles')
-        .select('id, company_id, employee_id, role, is_active')
+        .select('id, full_name, company_id, employee_id, role, is_active')
         .eq('id', userId)
         .maybeSingle();
   }
