@@ -13,6 +13,7 @@ import '../utils/employee_directory_filter.dart';
 import '../utils/passenger_spreadsheet.dart';
 import '../widgets/app_components.dart';
 import 'admin/admin_dialogs.dart';
+import 'admin/driver_tracking_screen.dart';
 import 'passenger_import_dialog.dart';
 import 'qr_check_in_screen.dart';
 import 'support_screen.dart';
@@ -1455,6 +1456,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       label: 'Reportes',
       icon: Icons.support_agent_outlined,
     ),
+    const _AdminDestination(
+      id: 'tracking',
+      label: 'Rastreo',
+      icon: Icons.my_location_rounded,
+    ),
   ];
 
   void _selectSection(_AdminDestination destination, {required bool close}) {
@@ -1590,6 +1596,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       'reports' => SupportCenterScreen(
         client: widget.client,
         operatorMode: true,
+      ),
+      'tracking' => DriverTrackingScreen(
+        client: widget.client,
+        isGlobalAdmin: widget.isGlobalAdmin,
       ),
       _ => _dashboardTab(),
     };

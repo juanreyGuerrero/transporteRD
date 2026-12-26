@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:excel/excel.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/chat_notification_service.dart';
 import '../services/profile_service.dart';
+import '../services/tracking_service.dart';
 import '../services/trips_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
@@ -46,8 +48,10 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   bool _isLoading = true;
   bool _isExporting = false;
   bool _isVoiding = false;
+  bool _isTracking = false;
   String? _loadError;
   ChatNotificationService? _chatNotifications;
+  StreamSubscription<Position>? _positionSubscription;
 
   @override
   void initState() {
@@ -57,10 +61,80 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 
   @override
   void dispose() {
+    unawaited(_positionSubscription?.cancel());
     _chatNotifications?.removeListener(_onChatNotification);
     _chatNotifications?.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleTracking(bool enable) async {
+    final userId = _profileId;
+    final companyId = _companyId;
+    if (userId == null || companyId == null) return;
+
+    if (!enable) {
+      await _positionSubscription?.cancel();
+      _positionSubscription = null;
+      try {
+        await TrackingService(widget.client).stopTracking(userId);
+      } on PostgrestException {
+        // Ignore stop errors when network is unavailable.
+      }
+      if (mounted) setState(() => _isTracking = false);
+      return;
+    }
+
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      _showMessage('Activa los servicios de ubicación del dispositivo.');
+      return;
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      _showMessage('Permiso de ubicación denegado.');
+      return;
+    }
+
+    await _positionSubscription?.cancel();
+    if (mounted) setState(() => _isTracking = true);
+
+    try {
+      final current = await Geolocator.getCurrentPosition();
+      await TrackingService(widget.client).upsertLocation(
+        profileId: userId,
+        companyId: companyId,
+        latitude: current.latitude,
+        longitude: current.longitude,
+        heading: current.heading,
+        speed: current.speed,
+      );
+    } catch (_) {
+      // Initial fix best-effort; stream will continue sending updates.
+    }
+
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 10,
+      ),
+    ).listen((position) {
+      unawaited(
+        TrackingService(widget.client).upsertLocation(
+          profileId: userId,
+          companyId: companyId,
+          latitude: position.latitude,
+          longitude: position.longitude,
+          heading: position.heading,
+          speed: position.speed,
+        ),
+      );
+    });
   }
 
   void _ensureOperatorNotifications(String userId, String companyId) {
@@ -467,6 +541,24 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                       unawaited(_openQrCheckIn());
                     },
                   ),
+                  SwitchListTile(
+                    secondary: Icon(
+                      _isTracking
+                          ? Icons.gps_fixed_rounded
+                          : Icons.gps_not_fixed_rounded,
+                      color: _isTracking ? AppColors.green : null,
+                    ),
+                    title: Text(
+                      _isTracking
+                          ? AppLocalizations.of(context).sharingLocation
+                          : AppLocalizations.of(context).shareLocation,
+                    ),
+                    value: _isTracking,
+                    onChanged: (value) {
+                      Navigator.pop(context);
+                      unawaited(_toggleTracking(value));
+                    },
+                  ),
                 ],
               ),
             ),
@@ -553,7 +645,21 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                     : l10n.tripHistory,
               ),
               actions: _role == 'operator'
-                  ? null
+                  ? [
+                      IconButton(
+                        tooltip: _isTracking
+                            ? l10n.sharingLocation
+                            : l10n.shareLocation,
+                        onPressed: () =>
+                            unawaited(_toggleTracking(!_isTracking)),
+                        icon: Icon(
+                          _isTracking
+                              ? Icons.gps_fixed_rounded
+                              : Icons.gps_not_fixed_rounded,
+                          color: _isTracking ? AppColors.green : null,
+                        ),
+                      ),
+                    ]
                   : [
                       if (_role != 'employee')
                         IconButton(

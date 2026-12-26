@@ -81,6 +81,16 @@ class AppLocalizations {
   String get writeMessageHint =>
       isEnglish ? 'Write a message...' : 'Escribe un mensaje...';
   String get send => isEnglish ? 'Send' : 'Enviar';
+
+  String get liveTracking =>
+      isEnglish ? 'Live tracking' : 'Rastreo en vivo';
+  String get shareLocation =>
+      isEnglish ? 'Share location' : 'Compartir ubicación';
+  String get sharingLocation =>
+      isEnglish ? 'Sharing location' : 'Compartiendo ubicación';
+  String get noActiveDrivers => isEnglish
+      ? 'No active operators sharing location'
+      : 'No hay operadores compartiendo ubicación';
 }
 
 class _AppLocalizationsDelegate
