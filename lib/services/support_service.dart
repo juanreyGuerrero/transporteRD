@@ -11,27 +11,34 @@ class SupportService {
 
   Future<List<Map<String, dynamic>>> fetchCases({
     required bool operatorMode,
-    required String companyId,
+    String? companyId,
     required String profileId,
   }) async {
     var query = _client.from('support_cases').select(
           'id, company_id, trip_id, employee_id, passenger_profile_id, '
           'assigned_to, subject, description, status, created_at',
         );
-    query = operatorMode
-        ? query.eq('company_id', companyId)
-        : query.eq('passenger_profile_id', profileId);
+    if (operatorMode) {
+      if (companyId != null) {
+        query = query.eq('company_id', companyId);
+      }
+    } else {
+      query = query.eq('passenger_profile_id', profileId);
+    }
     final rows = await query.order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
   Future<Map<String, Map<String, dynamic>>> fetchEmployeesMap(
-    String companyId,
+    String? companyId,
   ) async {
-    final rows = await _client
+    var query = _client
         .from('employees')
-        .select('id, full_name, employee_number')
-        .eq('company_id', companyId);
+        .select('id, full_name, employee_number');
+    if (companyId != null) {
+      query = query.eq('company_id', companyId);
+    }
+    final rows = await query;
     return {
       for (final row in rows)
         row['id'] as String: Map<String, dynamic>.from(row),

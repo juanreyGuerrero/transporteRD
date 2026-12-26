@@ -21,7 +21,10 @@ void main() {
       ),
     );
 
-    expect(find.text('Registrar'), findsOneWidget);
+    expect(find.text('Registrar traslado'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
     expect(find.text('Mi historial'), findsOneWidget);
 
     await tester.tap(find.text('Mi historial'));

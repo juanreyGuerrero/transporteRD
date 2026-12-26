@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/password_recovery_link.dart';
 import 'config/supabase_config.dart';
+import 'l10n/app_localizations.dart';
 import 'screens/admin_panel_screen.dart';
 import 'screens/password_recovery_screen.dart';
 import 'screens/sign_in_screen.dart';
@@ -59,6 +60,12 @@ class TransporteApp extends StatelessWidget {
       title: 'GOED VALET',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      localeResolutionCallback: AppLocalizations.resolveLocale,
       home: _AuthGate(
         client: client ?? Supabase.instance.client,
         initialPasswordSetup: initialPasswordSetup,
@@ -194,22 +201,23 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome>
     if (_role == 'employee') {
       return EmployeeHomeScreen(client: widget.client);
     }
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Acceso no disponible'),
+        title: Text(l10n.noAccessTitle),
         actions: [
           IconButton(
-            tooltip: 'Cerrar sesión',
+            tooltip: l10n.signOut,
             onPressed: () => widget.client.auth.signOut(),
             icon: const Icon(Icons.logout),
           ),
         ],
       ),
-      body: const Center(
+      body: Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text(
-            'Tu cuenta no tiene un perfil activo. Contacta al administrador.',
+            l10n.noActiveProfileMessage,
             textAlign: TextAlign.center,
           ),
         ),

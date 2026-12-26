@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../l10n/app_localizations.dart';
 import '../services/admin_service.dart';
+import '../services/chat_notification_service.dart';
+import '../services/profile_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/employee_directory_filter.dart';
 import '../utils/passenger_spreadsheet.dart';
@@ -12,6 +15,7 @@ import '../widgets/app_components.dart';
 import 'admin/admin_dialogs.dart';
 import 'passenger_import_dialog.dart';
 import 'qr_check_in_screen.dart';
+import 'support_screen.dart';
 import 'trip_history_screen.dart';
 
 class AdminPanelScreen extends StatefulWidget {
@@ -38,17 +42,72 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   int _tripsToday = 0;
   bool _isLoading = true;
   String? _loadError;
+  ChatNotificationService? _chatNotifications;
 
   @override
   void initState() {
     super.initState();
     unawaited(_loadData());
+    unawaited(_initChatNotifications());
   }
 
   @override
   void dispose() {
+    _chatNotifications?.removeListener(_onChatNotification);
+    _chatNotifications?.dispose();
     _employeeSearchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _initChatNotifications() async {
+    final user = widget.client.auth.currentUser;
+    if (user == null) return;
+    String? companyId;
+    if (!widget.isGlobalAdmin) {
+      final profile = await ProfileService(widget.client).fetchProfile(user.id);
+      companyId = profile?['company_id'] as String?;
+    }
+    if (!mounted) return;
+    final service = ChatNotificationService(
+      widget.client,
+      userId: user.id,
+      companyId: companyId,
+      operatorMode: true,
+      isGlobalAdmin: widget.isGlobalAdmin,
+    );
+    service.addListener(_onChatNotification);
+    service.start();
+    _chatNotifications = service;
+  }
+
+  void _onChatNotification() {
+    if (!mounted) return;
+    final event = _chatNotifications?.latestEvent;
+    if (_selectedSection == 'reports') {
+      _chatNotifications?.markAllRead();
+      setState(() {});
+      return;
+    }
+    setState(() {});
+    if (event == null) return;
+    final l10n = AppLocalizations.of(context);
+    final title = event.type == ChatNotificationType.newCase
+        ? l10n.newSupportReportTitle
+        : l10n.newChatMessageTitle;
+    final preview = (event.preview ?? '').trim();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(preview.isEmpty ? title : '$title: $preview'),
+        action: SnackBarAction(
+          label: l10n.viewAction,
+          onPressed: () {
+            if (!mounted) return;
+            _chatNotifications?.markAllRead();
+            setState(() => _selectedSection = 'reports');
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _loadData() async {
@@ -1394,11 +1453,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     const _AdminDestination(
       id: 'reports',
       label: 'Reportes',
-      icon: Icons.bar_chart_outlined,
+      icon: Icons.support_agent_outlined,
     ),
   ];
 
   void _selectSection(_AdminDestination destination, {required bool close}) {
+    if (destination.id == 'reports') {
+      _chatNotifications?.markAllRead();
+    }
     setState(() => _selectedSection = destination.id);
     if (close) Navigator.of(context).pop();
   }
@@ -1525,14 +1587,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       'employees' => _employeesTab(),
       'routes' => _routesTab(),
       'users' => _usersTab(),
-      'reports' => const Scaffold(
-        body: AppStatePanel(
-          title: 'Reportes independientes no disponibles',
-          message:
-              'Puedes filtrar los traslados y exportarlos a CSV desde la '
-              'secciÃ³n Traslados.',
-          icon: Icons.bar_chart_outlined,
-        ),
+      'reports' => SupportCenterScreen(
+        client: widget.client,
+        operatorMode: true,
       ),
       _ => _dashboardTab(),
     };

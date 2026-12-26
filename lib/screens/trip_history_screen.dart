@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../l10n/app_localizations.dart';
+import '../services/chat_notification_service.dart';
 import '../services/profile_service.dart';
 import '../services/trips_service.dart';
 import '../theme/app_theme.dart';
@@ -45,6 +47,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   bool _isExporting = false;
   bool _isVoiding = false;
   String? _loadError;
+  ChatNotificationService? _chatNotifications;
 
   @override
   void initState() {
@@ -54,8 +57,53 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 
   @override
   void dispose() {
+    _chatNotifications?.removeListener(_onChatNotification);
+    _chatNotifications?.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _ensureOperatorNotifications(String userId, String companyId) {
+    if (_chatNotifications != null) return;
+    final service = ChatNotificationService(
+      widget.client,
+      userId: userId,
+      companyId: companyId,
+      operatorMode: true,
+    );
+    service.addListener(_onChatNotification);
+    service.start();
+    _chatNotifications = service;
+  }
+
+  void _onChatNotification() {
+    if (!mounted) return;
+    final event = _chatNotifications?.latestEvent;
+    if (_operatorPage == 'support') {
+      _chatNotifications?.markAllRead();
+      setState(() {});
+      return;
+    }
+    setState(() {});
+    if (event == null) return;
+    final l10n = AppLocalizations.of(context);
+    final title = event.type == ChatNotificationType.newCase
+        ? l10n.newSupportReportTitle
+        : l10n.newChatMessageTitle;
+    final preview = (event.preview ?? '').trim();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(preview.isEmpty ? title : '$title: $preview'),
+        action: SnackBarAction(
+          label: l10n.viewAction,
+          onPressed: () {
+            if (!mounted) return;
+            _chatNotifications?.markAllRead();
+            setState(() => _operatorPage = 'support');
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _loadData() async {
@@ -93,6 +141,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       final profileRows = await tripsService.fetchCompanyProfiles(companyId);
 
       if (!mounted) return;
+      if (role == 'operator') {
+        _ensureOperatorNotifications(user.id, companyId);
+      }
       setState(() {
         _role = role;
         _profileId = user.id;
@@ -399,10 +450,12 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                   ),
                   _operatorMenuItem(
                     icon: Icons.support_agent_outlined,
-                    label: 'Reportes de pasajeros',
+                    label: AppLocalizations.of(context).support,
+                    badgeCount: _chatNotifications?.unreadCount ?? 0,
                     selected: _operatorPage == 'support',
                     onTap: () {
                       Navigator.pop(context);
+                      _chatNotifications?.markAllRead();
                       setState(() => _operatorPage = 'support');
                     },
                   ),
@@ -446,6 +499,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     required String label,
     required VoidCallback onTap,
     bool selected = false,
+    int badgeCount = 0,
   }) {
     return ListTile(
       selected: selected,
@@ -453,7 +507,11 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
-      leading: Icon(icon),
+      leading: Badge(
+        isLabelVisible: badgeCount > 0,
+        label: Text('$badgeCount'),
+        child: Icon(icon),
+      ),
       title: Text(label),
       onTap: onTap,
     );
@@ -462,6 +520,8 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final trips = _filteredTrips;
+    final l10n = AppLocalizations.of(context);
+    final unreadCount = _chatNotifications?.unreadCount ?? 0;
 
     return Scaffold(
       drawer: widget.showAppBar && _role == 'operator'
@@ -469,14 +529,28 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
           : null,
       appBar: widget.showAppBar
           ? AppBar(
+              leading: _role == 'operator'
+                  ? Builder(
+                      builder: (context) => IconButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .openAppDrawerTooltip,
+                        onPressed: () => Scaffold.of(context).openDrawer(),
+                        icon: Badge(
+                          isLabelVisible: unreadCount > 0,
+                          label: Text('$unreadCount'),
+                          child: const Icon(Icons.menu),
+                        ),
+                      ),
+                    )
+                  : null,
               title: Text(
                 _role == 'employee'
-                    ? 'Mi historial'
+                    ? l10n.myHistory
                     : _role == 'operator' && _operatorPage == 'passengers'
                     ? 'Pasajeros'
                     : _role == 'operator' && _operatorPage == 'support'
-                    ? 'Reportes de pasajeros'
-                    : 'Traslados',
+                    ? l10n.support
+                    : l10n.tripHistory,
               ),
               actions: _role == 'operator'
                   ? null
@@ -998,7 +1072,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                 child: OutlinedButton.icon(
                   onPressed: () => _reportTrip(trip),
                   icon: const Icon(Icons.report_problem_outlined),
-                  label: const Text('Reportar un problema'),
+                  label: Text(AppLocalizations.of(context).reportProblem),
                 ),
               ),
             ),

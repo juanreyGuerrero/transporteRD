@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../l10n/app_localizations.dart';
 import '../services/profile_service.dart';
 import '../services/support_service.dart';
 import '../theme/app_theme.dart';
@@ -65,14 +66,18 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
       final companyId = profile?['company_id'] as String?;
       final employeeId = profile?['employee_id'] as String?;
       final role = profile?['role'] as String?;
+      final isGlobalAdmin = role == 'global_admin';
       if (profile == null ||
           profile['is_active'] != true ||
-          companyId == null) {
+          (!isGlobalAdmin && companyId == null)) {
         _setError('No se encontró un perfil activo para consultar reportes.');
         return;
       }
-      if (widget.operatorMode && role != 'operator' && role != 'admin') {
-        _setError('Esta bandeja es para conductores y operadores.');
+      if (widget.operatorMode &&
+          role != 'operator' &&
+          role != 'admin' &&
+          !isGlobalAdmin) {
+        _setError('Esta bandeja es para operadores y administradores.');
         return;
       }
       if (!widget.operatorMode && (role != 'employee' || employeeId == null)) {
@@ -110,23 +115,30 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     }
   }
 
-  void _subscribe(String profileId, String companyId) {
+  void _subscribe(String profileId, String? companyId) {
     if (_channel != null) return;
-    final column = widget.operatorMode ? 'company_id' : 'passenger_profile_id';
-    final value = widget.operatorMode ? companyId : profileId;
+    final filter = widget.operatorMode
+        ? (companyId == null
+            ? null
+            : PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'company_id',
+                value: companyId,
+              ))
+        : PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'passenger_profile_id',
+            value: profileId,
+          );
     _channel = widget.client
         .channel(
-          'support-cases-${widget.operatorMode ? 'operator' : profileId}',
+          'support-cases-${widget.operatorMode ? (companyId ?? 'global') : profileId}',
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'support_cases',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: column,
-            value: value,
-          ),
+          filter: filter,
           callback: (_) => unawaited(_load()),
         )
         .subscribe();
@@ -174,9 +186,10 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
 
   Future<void> _openCase(Map<String, dynamic> supportCase) async {
     final isPassenger = !widget.operatorMode;
+    final l10n = AppLocalizations.of(context);
     if (isPassenger && supportCase['status'] != 'chat_open') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('El conductor aún no ha respondido.')),
+        SnackBar(content: Text(l10n.awaitingDriverResponse)),
       );
       return;
     }
@@ -194,6 +207,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -202,10 +216,10 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xl),
           child: AppStatePanel(
-            title: 'No se pudo cargar soporte',
+            title: l10n.supportLoadErrorTitle,
             message: _error!,
             icon: Icons.support_agent_rounded,
-            actionLabel: 'Reintentar',
+            actionLabel: l10n.retry,
             onAction: _load,
           ),
         ),
@@ -217,7 +231,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
           : FloatingActionButton.extended(
               onPressed: _newReport,
               icon: const Icon(Icons.report_problem_outlined),
-              label: const Text('Reportar un problema'),
+              label: Text(l10n.reportProblem),
             ),
       body: RefreshIndicator(
         onRefresh: _load,
@@ -233,19 +247,17 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    widget.operatorMode
-                        ? 'No hay reportes pendientes.'
-                        : 'Aquí aparecerán tus reportes.',
+                    l10n.noReportsYet,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  if (!widget.operatorMode) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    const Text(
-                      'Si olvidaste algo en el vehículo, puedes reportarlo aquí.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    widget.operatorMode
+                        ? l10n.noReportsOperatorBody
+                        : l10n.noReportsPassengerBody,
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 100),
                 ],
               )
