@@ -119,12 +119,12 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     if (_channel != null) return;
     final filter = widget.operatorMode
         ? (companyId == null
-            ? null
-            : PostgresChangeFilter(
-                type: PostgresChangeFilterType.eq,
-                column: 'company_id',
-                value: companyId,
-              ))
+              ? null
+              : PostgresChangeFilter(
+                  type: PostgresChangeFilterType.eq,
+                  column: 'company_id',
+                  value: companyId,
+                ))
         : PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
             column: 'passenger_profile_id',
@@ -188,9 +188,8 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     final isPassenger = !widget.operatorMode;
     final l10n = AppLocalizations.of(context);
     if (isPassenger && supportCase['status'] != 'chat_open') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.awaitingDriverResponse)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.awaitingDriverResponse)));
       return;
     }
     await Navigator.of(context).push<void>(
@@ -504,6 +503,8 @@ class SupportConversationScreen extends StatefulWidget {
 
 class _SupportConversationScreenState extends State<SupportConversationScreen> {
   final _message = TextEditingController();
+  final _scrollController = ScrollController();
+  final Map<String, Future<String>> _imageUrls = {};
   List<Map<String, dynamic>> _messages = [];
   PlatformFile? _attachment;
   Uint8List? _attachmentBytes;
@@ -536,19 +537,32 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
   @override
   void dispose() {
     _message.dispose();
+    _scrollController.dispose();
     final channel = _channel;
     if (channel != null) unawaited(widget.client.removeChannel(channel));
     super.dispose();
   }
 
-  Future<void> _loadMessages() async {
+  Future<void> _loadMessages({bool forceScroll = false}) async {
     try {
       final rows = await SupportService(widget.client).fetchMessages(_caseId);
       if (!mounted) return;
+      final nearBottom =
+          !_scrollController.hasClients ||
+          _scrollController.position.maxScrollExtent -
+                  _scrollController.position.pixels <
+              120;
+      final shouldScroll = _loading || forceScroll || nearBottom;
       setState(() {
         _messages = rows;
         _loading = false;
       });
+      if (shouldScroll) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollController.hasClients) return;
+          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+        });
+      }
     } on PostgrestException catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
@@ -620,7 +634,7 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
         _attachment = null;
         _attachmentBytes = null;
       });
-      await _loadMessages();
+      await _loadMessages(forceScroll: true);
     } on PostgrestException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -645,96 +659,170 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
     }
   }
 
-  Future<String> _signedImageUrl(String path) =>
-      SupportService(widget.client).signedImageUrl(path);
+  DateTime? _localTime(Object? value) {
+    if (value is! String) return null;
+    return DateTime.tryParse(value)?.toLocal();
+  }
+
+  DateTime? _itemTime(int index) => _localTime(
+    index == 0
+        ? widget.supportCase['created_at']
+        : _messages[index - 1]['created_at'],
+  );
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  String _dayLabel(DateTime date) {
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final english = AppLocalizations.of(context).isEnglish;
+    if (_sameDay(date, now)) return english ? 'Today' : 'Hoy';
+    if (_sameDay(date, yesterday)) return english ? 'Yesterday' : 'Ayer';
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final year = date.year;
+    return '$day/$month/$year';
+  }
+
+  String _timeLabel(DateTime date) {
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  Widget _chatItem(int index, String? currentId) {
+    final time = _itemTime(index);
+    final previous = index == 0 ? null : _itemTime(index - 1);
+    final showDay =
+        time != null && (previous == null || !_sameDay(time, previous));
+    final initial = index == 0;
+    final item = initial ? null : _messages[index - 1];
+    final mine = initial
+        ? !widget.operatorMode
+        : item!['sender_profile_id'] == currentId;
+    final body = initial
+        ? widget.supportCase['description'] as String? ?? ''
+        : item!['body'] as String? ?? '';
+    final path = item?['attachment_path'] as String?;
+    final english = AppLocalizations.of(context).isEnglish;
+    return Column(
+      children: [
+        if (showDay)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.raisedSurface,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 5,
+                ),
+                child: Text(
+                  _dayLabel(time),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: AppColors.mutedText),
+                ),
+              ),
+            ),
+          ),
+        Align(
+          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+          child: _Bubble(
+            mine: mine,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (initial) ...[
+                  Text(
+                    english ? 'Initial report' : 'Reporte inicial',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: AppColors.mutedGold,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                if (path != null) ...[
+                  _messageImage(path),
+                  if (body.isNotEmpty) const SizedBox(height: 6),
+                ],
+                if (body.isNotEmpty) Text(body),
+                if (time != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    widthFactor: 1,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        _timeLabel(time),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.mutedText,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final currentId = widget.client.auth.currentUser?.id;
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.supportCase['subject'] as String? ?? 'Reporte'),
+        title: Text(
+          widget.supportCase['subject'] as String? ??
+              (l10n.isEnglish ? 'Report' : 'Reporte'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
       body: Column(
         children: [
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : ListView(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    children: [
-                      Align(
-                        alignment: widget.operatorMode
-                            ? Alignment.centerLeft
-                            : Alignment.centerRight,
-                        child: _Bubble(
-                          mine: !widget.operatorMode,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.operatorMode
-                                    ? 'Reporte del pasajero'
-                                    : 'Tu reporte',
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(color: AppColors.mutedGold),
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                widget.supportCase['description'] as String? ??
-                                    '',
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      for (final item in _messages) ...[
-                        Align(
-                          alignment: item['sender_profile_id'] == currentId
-                              ? Alignment.centerRight
-                              : Alignment.centerLeft,
-                          child: _Bubble(
-                            mine: item['sender_profile_id'] == currentId,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if ((item['body'] as String? ?? '').isNotEmpty)
-                                  Text(item['body'] as String),
-                                if (item['attachment_path'] is String) ...[
-                                  if ((item['body'] as String? ?? '')
-                                      .isNotEmpty)
-                                    const SizedBox(height: AppSpacing.sm),
-                                  _messageImage(
-                                    item['attachment_path'] as String,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-                    ],
+                : ListView.builder(
+                    controller: _scrollController,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                    itemCount: _messages.length + 1,
+                    itemBuilder: (context, index) =>
+                        _chatItem(index, currentId),
                   ),
           ),
           if (_attachmentBytes != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                0,
-                AppSpacing.md,
-                AppSpacing.sm,
-              ),
+              padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
               child: Row(
                 children: [
-                  Image.memory(
-                    _attachmentBytes!,
-                    width: 52,
-                    height: 52,
-                    fit: BoxFit.cover,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      _attachmentBytes!,
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.image_outlined),
+                    ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _attachment!.name,
@@ -743,7 +831,7 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Quitar imagen',
+                    tooltip: l10n.isEnglish ? 'Remove image' : 'Quitar imagen',
                     onPressed: () => setState(() {
                       _attachment = null;
                       _attachmentBytes = null;
@@ -756,17 +844,14 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.sm,
-                AppSpacing.md,
-                AppSpacing.sm,
-              ),
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   IconButton(
-                    tooltip: 'Adjuntar imagen',
+                    tooltip: l10n.isEnglish
+                        ? 'Attach image'
+                        : 'Adjuntar imagen',
                     onPressed: _sending ? null : _pickImage,
                     icon: const Icon(Icons.add_photo_alternate_outlined),
                   ),
@@ -776,13 +861,32 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
                       minLines: 1,
                       maxLines: 4,
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        hintText: 'Escribe una respuesta…',
+                      decoration: InputDecoration(
+                        hintText: l10n.writeMessageHint,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: const BorderSide(
+                            color: AppColors.mutedGold,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Enviar',
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: l10n.send,
                     onPressed: _sending ? null : _send,
                     icon: _sending
                         ? const SizedBox(
@@ -802,9 +906,20 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
   }
 
   Widget _messageImage(String path) {
+    final url = _imageUrls.putIfAbsent(
+      path,
+      () => SupportService(widget.client).signedImageUrl(path),
+    );
+    final english = AppLocalizations.of(context).isEnglish;
     return FutureBuilder<String>(
-      future: _signedImageUrl(path),
+      future: url,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return TextButton(
+            onPressed: () => setState(() => _imageUrls.remove(path)),
+            child: Text(english ? 'Retry image' : 'Reintentar imagen'),
+          );
+        }
         if (!snapshot.hasData) {
           return const SizedBox(
             width: 180,
@@ -812,15 +927,34 @@ class _SupportConversationScreenState extends State<SupportConversationScreen> {
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           );
         }
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          child: Image.network(
-            snapshot.data!,
-            width: 220,
-            height: 180,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) =>
-                const Text('No se pudo cargar la imagen.'),
+        final imageUrl = snapshot.data!;
+        return Semantics(
+          button: true,
+          label: english ? 'Open image' : 'Abrir imagen',
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _ChatImageViewer(url: imageUrl),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                imageUrl,
+                width: 240,
+                height: 180,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => SizedBox(
+                  width: 180,
+                  height: 90,
+                  child: Center(
+                    child: Text(
+                      english ? 'Image unavailable' : 'Imagen no disponible',
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         );
       },
@@ -836,15 +970,60 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final maxWidth = (MediaQuery.sizeOf(context).width * 0.78)
+        .clamp(160.0, 460.0)
+        .toDouble();
+    const radius = Radius.circular(16);
+    const corner = Radius.circular(4);
     return Container(
-      constraints: const BoxConstraints(maxWidth: 360),
-      padding: const EdgeInsets.all(AppSpacing.md),
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: mine ? AppColors.raisedSurface : AppColors.surface,
-        border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        color: mine ? const Color(0xFF302710) : AppColors.raisedSurface,
+        border: Border.all(color: mine ? AppColors.bronze : AppColors.border),
+        borderRadius: BorderRadius.only(
+          topLeft: mine ? radius : corner,
+          topRight: mine ? corner : radius,
+          bottomLeft: radius,
+          bottomRight: radius,
+        ),
       ),
       child: child,
+    );
+  }
+}
+
+class _ChatImageViewer extends StatelessWidget {
+  const _ChatImageViewer({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final english = AppLocalizations.of(context).isEnglish;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(english ? 'Image' : 'Imagen'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: InteractiveViewer(
+            minScale: 1,
+            maxScale: 5,
+            child: Image.network(
+              url,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => Text(
+                english ? 'Image unavailable' : 'Imagen no disponible',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
